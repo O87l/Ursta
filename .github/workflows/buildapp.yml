@@ -6,11 +6,17 @@
 name: Build and Package Sparkle
 
 on:
+    push:
+        branches:
+            - 'main'
+        paths:
+            - '.github/workflows/buildapp.yml'
+            - 'ci/build-ipa.txt'
     workflow_dispatch:
         inputs:
             decrypted_instagram_url:
                 description: "The direct URL to the decrypted Instagram IPA"
-                default: ""
+                default: "https://github.com/culturally/Instagram-iOS-SSL-pinning-bypass/releases/download/458.0/Instagram458.ipa"
                 required: true
                 type: string
             upload_artifact:
@@ -97,11 +103,45 @@ jobs:
                 mkdir -p packages
                 wget "$Instagram_URL" --no-verbose -O packages/com.burbn.instagram.ipa
 
+                # Ursta: the public 458.0.0 decrypted base carries an SSL-pinning
+                # bypass dylib (cookies.dylib). Remove it and weaken its load
+                # command so the injected build starts from a clean Instagram.
+                python3 - <<'PYEOF'
+                import zipfile, struct, plistlib
+                src='packages/com.burbn.instagram.ipa'; dst='packages/clean.ipa'
+                zin=zipfile.ZipFile(src); names=zin.namelist()
+                plist_name=[n for n in names if n.count('/')==2 and n.endswith('.app/Info.plist')][0]
+                app_dir=plist_name.rsplit('/',1)[0]
+                exe_path=app_dir+'/'+plistlib.loads(zin.read(plist_name))['CFBundleExecutable']
+                data=bytearray(zin.read(exe_path))
+                slices=[0]
+                if struct.unpack('>I',data[:4])[0]==0xcafebabe:
+                    n=struct.unpack('>I',data[4:8])[0]; slices=[]
+                    for i in range(n):
+                        cpu,sub,off,size,align=struct.unpack('>IIIII',data[8+i*20:28+i*20]); slices.append(off)
+                for off in slices:
+                    ncmds=struct.unpack('<I',data[off+16:off+20])[0]; p=off+32
+                    for _ in range(ncmds):
+                        cmd,size=struct.unpack('<II',data[p:p+8])
+                        if cmd==0xc:
+                            nameoff=struct.unpack('<I',data[p+8:p+12])[0]
+                            name=bytes(data[p+nameoff:p+size]).split(b'\x00')[0].decode()
+                            if name.endswith('cookies.dylib'):
+                                struct.pack_into('<I',data,p,0x18); print('weakened',name)
+                        p+=size
+                with zipfile.ZipFile(dst,'w',zipfile.ZIP_DEFLATED) as zout:
+                    for item in zin.infolist():
+                        if item.filename.endswith('/cookies.dylib'):
+                            print('dropped',item.filename); continue
+                        zout.writestr(item, bytes(data) if item.filename==exe_path else zin.read(item.filename))
+                PYEOF
+                mv packages/clean.ipa packages/com.burbn.instagram.ipa
+
                 ls -la packages
                 
               env:
                 THEOS: ${{ github.workspace }}/theos
-                Instagram_URL: ${{ inputs.decrypted_instagram_url }}
+                Instagram_URL: ${{ inputs.decrypted_instagram_url || 'https://github.com/culturally/Instagram-iOS-SSL-pinning-bypass/releases/download/458.0/Instagram458.ipa' }}
 
             - name: Get Sparkle Version
               id: sparkle_version
@@ -161,7 +201,7 @@ jobs:
                 echo "path=${IPA_PATH}" >> "$GITHUB_OUTPUT"
 
             - name: Upload Artifact
-              if: ${{ inputs.upload_artifact }}
+              if: ${{ inputs.upload_artifact || github.event_name == 'push' }}
               uses: actions/upload-artifact@v4
               with:
                 name: ${{ steps.package_name.outputs.package }}
