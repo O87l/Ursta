@@ -1,3 +1,13 @@
+# Ursta
+
+Ursta is a work-in-progress Instagram tweak by AbdDev (ابو العبد), based on
+[Sparkle](https://git.vanishingtacos.com/VanishingTacos/sparkle-ig) and
+licensed under GPL-3.0 (see LICENSE). All upstream credits are preserved
+below. Arabic-first settings and additional features are planned; nothing
+here is a release yet.
+
+---
+
 <div align="center">
 
 <img src="resources/screenshots/sparkle.png" width=128 height=128> 
