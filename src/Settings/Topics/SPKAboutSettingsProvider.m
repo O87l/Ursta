@@ -20,6 +20,28 @@
     };
 
     return SPKTopicNavigationSetting(SPKL(@"ABOUT_TITLE"), @"info", 24.0, @[
+        SPKTopicSection(@"Ursta", @[ // SPK_I18N_IGNORE: app name
+            [SPKSetting staticCellWithTitle:@"عبدالباسط خضير (AbdDev)" // SPK_I18N_IGNORE: developer name
+                                   subtitle:@"مطوّر Ursta" // SPK_I18N_IGNORE: developer credit
+                                       icon:SPKSettingsIcon(@"person")],
+            [SPKSetting linkCellWithTitle:@"GitHub — O87l/Ursta" // SPK_I18N_IGNORE: account name
+                                 subtitle:@"المصدر والتحديثات" // SPK_I18N_IGNORE: link subtitle
+                                 imageUrl:@"https://i.imgur.com/BBUNzeP.png"
+                                      url:@"https://github.com/O87l/Ursta"],
+            [SPKSetting linkCellWithTitle:@"Telegram — ABD" // SPK_I18N_IGNORE: account name
+                                 subtitle:@"@ipafilesfor" // SPK_I18N_IGNORE: account handle
+                                 imageUrl:@"https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Telegram_logo.svg/960px-Telegram_logo.svg.png"
+                                      url:@"https://t.me/ipafilesfor"],
+            [SPKSetting linkCellWithTitle:@"TikTok — عبدالباسط خضير" // SPK_I18N_IGNORE: account name
+                                 subtitle:@"@087.n" // SPK_I18N_IGNORE: account handle
+                                       icon:SPKSettingsIcon(@"person")
+                                      url:@"https://www.tiktok.com/@087.n"],
+            [SPKSetting linkCellWithTitle:@"الموقع الرسمي" // SPK_I18N_IGNORE: link title
+                                 subtitle:@"o87l.github.io" // SPK_I18N_IGNORE: site address
+                                       icon:SPKSettingsIcon(@"app")
+                                      url:@"https://o87l.github.io"]
+        ],
+                        nil),
         SPKTopicSection(SPKL(@"ABOUT_SUPPORT_HEADER"), @[
             SPKSettingWithHelp(donate, SPKL(@"ABOUT_SUPPORT_DONATE_HELP"))
         ],
