@@ -100,7 +100,7 @@ static BOOL UrstaFakeLocationParseCoordinate(NSString *text, double min, double 
     return YES;
 }
 
-CLLocationCoordinate2D UrstaFakeLocationCoordinate(void) {
+extern "C" CLLocationCoordinate2D UrstaFakeLocationCoordinate(void) {
     NSString *presetIdentifier = [SPKUtils getStringPref:kUrstaFakeLocationPresetKey];
     if ([presetIdentifier isEqualToString:@"custom"]) {
         double latitude = 0;
