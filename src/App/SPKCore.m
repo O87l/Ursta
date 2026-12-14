@@ -291,6 +291,7 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"ursta_filter_apply_feed" : @(YES),
         @"ursta_filter_apply_reels" : @(YES),
         @"ursta_reels_hide_surveys" : @(NO),
+        @"ursta_reels_top_toolbar" : @(YES),
         @"ursta_reels_hide_live_previews" : @(NO),
         @"ursta_stories_hide_comments" : @(NO),
         @"ursta_plus_unlock" : @(NO),

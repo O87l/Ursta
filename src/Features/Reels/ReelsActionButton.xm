@@ -527,3 +527,9 @@ extern "C" void SPKInstallReelsActionButtonHooksIfEnabled(void) {
         %init(SPKReelsActionButtonHooks, IGSundialViewerVerticalUFI = ufiClass);
     });
 }
+
+// Shared with the Reels top toolbar so its menu runs the exact same
+// media resolution / caption / repost paths as the action button.
+extern "C" SPKActionButtonContext *SPKReelsToolbarActionContext(UIView *verticalUFIView) {
+    return SPKReelsActionContext(verticalUFIView);
+}
