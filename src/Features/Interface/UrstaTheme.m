@@ -184,7 +184,7 @@ static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
     layer.locations = @[ @0.0, @0.55, @1.0 ];
     layer.startPoint = CGPointMake(0.0, 0.0);
     layer.endPoint = CGPointMake(1.0, 1.0);
-    layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    layer.autoresizingMask = 18; // kCALayerWidthSizable | kCALayerHeightSizable
     return layer;
 }
 
