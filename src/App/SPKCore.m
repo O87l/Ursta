@@ -39,6 +39,9 @@ static NSDictionary *SPKBootstrapDefaults(void) {
         // Ursta button inside Instagram's own settings; bootstrap because
         // the entry hook installs with the essential access hooks.
         @"ursta_general_ig_settings_entry" : @(YES),
+        // Force Arabic UI language; bootstrap because the locale hooks
+        // install at launch-critical time, before feature defaults.
+        @"ursta_general_force_arabic" : @(YES),
         @"tools_shortcut_haptics" : @(YES),
         @"gallery_quick_access_tab" : @"direct-inbox-tab",
         @"tools_open_settings_on_launch" : @(NO),

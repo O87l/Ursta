@@ -2197,6 +2197,8 @@
 "URSTA_FOLLOW_REQUESTS_TRACK_TITLE" = "تتبّع طلبات المتابعة";
 "URSTA_FOLLOW_REQUESTS_UNKNOWN_USER" = "مستخدم غير معروف";
 "URSTA_GEN_HEADER" = "عام Ursta";
+"URSTA_GEN_FORCE_ARABIC_HELP" = "يجعل واجهة إنستقرام بالعربية مع اتجاه من اليمين لليسار، حتى لو لغة جهازك إنجليزية. أعد تشغيل إنستقرام بعد تغيير هذا الخيار.";
+"URSTA_GEN_FORCE_ARABIC_TITLE" = "اللغة العربية";
 "URSTA_GEN_HIDE_APP_BADGE_HELP" = "يزيل الرقم من أيقونة إنستغرام ويبقيه مخفياً حتى عند وصول إشعارات جديدة.";
 "URSTA_GEN_HIDE_APP_BADGE_TITLE" = "إخفاء رقم شارة التطبيق";
 "URSTA_GEN_HIDE_PLUS_UPSELLS_HELP" = "يخفي أزرار الترقية إلى Instagram Plus أينما ظهرت في التطبيق.";

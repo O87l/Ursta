@@ -115,6 +115,7 @@ FOUNDATION_EXPORT void SPKInstallUrstaGeneralExtrasHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaIGSettingsEntryHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaPlusUnlockHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaFakeLocationHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaForceArabicHooksIfEnabled(void);
 
 // Master kill switch: when YES, suppress all feature hook installation, but
 // keep the home long-press shortcut so users can still reach Settings to turn
@@ -182,6 +183,9 @@ void SPKInstallLaunchCriticalHooks(void) {
     // class loads). The General UI phase calls them again as a backstop.
     SPK_INSTALL(SPKInstallUrstaPlusUnlockHooksIfEnabled);
     SPK_INSTALL(SPKInstallUrstaFakeLocationHooksIfEnabled);
+    // Instagram resolves its UI language early in launch; the locale hooks
+    // must be in before that (they self-gate on ursta_general_force_arabic).
+    SPK_INSTALL(SPKInstallUrstaForceArabicHooksIfEnabled);
 }
 
 void SPKInstallFeedSurfaceHooksIfNeeded(void) {
@@ -347,6 +351,7 @@ void SPKInstallGeneralUIHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallUrstaGeneralExtrasHooksIfEnabled);
     SPK_INSTALL(SPKInstallUrstaPlusUnlockHooksIfEnabled);
     SPK_INSTALL(SPKInstallUrstaFakeLocationHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaForceArabicHooksIfEnabled);
 }
 
 void SPKInstallEnabledFeatureHooks(void) {

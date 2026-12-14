@@ -2197,6 +2197,8 @@
 "URSTA_FOLLOW_REQUESTS_TRACK_TITLE" = "Track Follow Requests";
 "URSTA_FOLLOW_REQUESTS_UNKNOWN_USER" = "Unknown user";
 "URSTA_GEN_HEADER" = "Ursta General";
+"URSTA_GEN_FORCE_ARABIC_HELP" = "Makes Instagram's interface Arabic, including right-to-left layout, even when your device language is English. Restart Instagram after changing this.";
+"URSTA_GEN_FORCE_ARABIC_TITLE" = "Arabic Language";
 "URSTA_GEN_HIDE_APP_BADGE_HELP" = "Removes the number on the Instagram icon and keeps it off, even when new notifications arrive.";
 "URSTA_GEN_HIDE_APP_BADGE_TITLE" = "Hide App Badge Number";
 "URSTA_GEN_HIDE_PLUS_UPSELLS_HELP" = "Hides Instagram Plus upgrade buttons wherever they appear in the app.";

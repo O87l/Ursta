@@ -146,6 +146,11 @@ static NSArray<SPKSetting *> *SPKGeneralMediaPreviewRows(void) {
         ],
                         nil),
         SPKTopicSection(SPKL(@"URSTA_GEN_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_FORCE_ARABIC_TITLE")
+                                                          icon:SPKSettingsIcon(@"text")
+                                                   defaultsKey:@"ursta_general_force_arabic"
+                                               requiresRestart:YES],
+                               SPKL(@"URSTA_GEN_FORCE_ARABIC_HELP")),
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_IG_SETTINGS_ENTRY_TITLE")
                                                           icon:SPKSettingsIcon(@"settings")
                                                    defaultsKey:@"ursta_general_ig_settings_entry"],
