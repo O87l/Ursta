@@ -273,6 +273,16 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"ursta_theme_chat" : @(NO),
         @"ursta_theme_bg_dim" : @(45),
         @"ursta_ghost_mode" : @(NO),
+        // Ghost Mode schedule (22:00–07:00, every day) + per-feature
+        // exceptions; all off until the user opts in.
+        @"ursta_ghost_schedule_enabled" : @(NO),
+        @"ursta_ghost_schedule_start_minutes" : @(1320),
+        @"ursta_ghost_schedule_end_minutes" : @(420),
+        @"ursta_ghost_schedule_days_mask" : @(127),
+        @"ursta_ghost_except_typing" : @(NO),
+        @"ursta_ghost_except_seen" : @(NO),
+        @"ursta_ghost_except_story" : @(NO),
+        @"ursta_ghost_except_activity" : @(NO),
         @"ursta_filter_words_enabled" : @(NO),
         @"ursta_filter_words" : @[],
         @"ursta_filter_accounts_enabled" : @(NO),

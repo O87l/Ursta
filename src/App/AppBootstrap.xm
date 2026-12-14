@@ -7,6 +7,7 @@
 #import "SPKStabilityGuard.h"
 #import "SPKStartupHooks.h"
 #import "../Shared/Account/SPKAccountManager.h"
+#import "../Shared/Settings/SPKGhostMode.h"
 #import "SPKStartupProfiler.h"
 #import "../Shared/Navigation/SPKTabConfiguration.h"
 
@@ -128,6 +129,10 @@ static void SPKScheduleStagedFeatureHooks(void) {
     BOOL result = %orig;
     SPKStartupMark(@"didFinishLaunching orig returned");
     SPKScheduleStagedFeatureHooks();
+    // Ghost Mode schedule: apply the current window state at launch and arm
+    // the boundary timer (foreground/account-change re-evaluation is
+    // registered inside).
+    SPKGhostModeStartMonitoring();
     SPKPerfMeterStartIfEnabled();
 
     double openDelay = [SPKUtils getBoolPref:@"tools_open_settings_on_launch"] ? 0.0 : 5.0;

@@ -1,6 +1,6 @@
 #import "SPKStrings.h"
 #import "SPKUrstaSecurityConfirmSettingsProviders.h"
-#import "../../App/SPKStartupHooks.h"
+#import "../../Shared/Settings/SPKGhostMode.h"
 #import "../../AssetUtils.h"
 #import "../../Shared/Gallery/SPKGalleryLockViewController.h"
 #import "../../Shared/Settings/SPKSettingsLockManager.h"
@@ -26,57 +26,177 @@ static void UrstaSecReload(UIViewController *p) {
     [vc.tableView reloadData];
 }
 
-// Ghost Mode master switch: snapshot the seven subkey values when turning on
-// so turning it off restores the user's prior choices instead of clobbering
-// them all to NO. The snapshot lives in prefs (same per-account scoping as
-// the subkeys) so either Ghost Mode row (here or Messages) can restore it.
-// Raw SPKPreferenceObjectForKey reads, not getBoolPref:, so the snapshot
-// holds the stored values even while the master kill switch overlay would
-// report registered defaults.
-static void UrstaGhostModeApply(void) {
-    static NSString *const snapshotKey = @"ursta_ghost_mode_prior_values";
-    NSArray<NSString *> *keys = @[ @"msgs_disable_typing",
-                                   @"msgs_manual_seen",
-                                   @"msgs_manual_visual_seen",
-                                   @"stories_manual_seen",
-                                   @"msgs_disable_screenshot_detection",
-                                   @"msgs_hide_vanish_screenshot",
-                                   @"instants_allow_screenshot" ];
-    if ([SPKPreferenceObjectForKey(@"ursta_ghost_mode") boolValue]) {
-        NSMutableDictionary *prior = [NSMutableDictionary dictionary];
-        for (NSString *key in keys) {
-            prior[key] = @([SPKPreferenceObjectForKey(key) boolValue]);
-        }
-        SPKPreferenceSetObject(prior, snapshotKey);
-        for (NSString *key in keys) {
-            SPKPreferenceSetObject(@YES, key);
-        }
-    } else {
-        id snapshot = SPKPreferenceObjectForKey(snapshotKey);
-        NSDictionary *prior = [snapshot isKindOfClass:[NSDictionary class]] ? snapshot : nil;
-        for (NSString *key in keys) {
-            id value = prior[key];
-            // No snapshot (Ghost Mode was turned on by an older build):
-            // fall back to turning the subkeys off.
-            SPKPreferenceSetObject([value respondsToSelector:@selector(boolValue)] ? @([value boolValue]) : @NO, key);
-        }
-        SPKPreferenceSetObject(@{}, snapshotKey);
+
+#pragma mark - Ghost Mode schedule & exceptions UI
+
+static NSString *UrstaGhostTimeString(NSInteger minutes) {
+    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
+    formatter.dateStyle = NSDateFormatterNoStyle;
+    formatter.timeStyle = NSDateFormatterShortStyle;
+    NSString *language = SPKStrings.languageOverride;
+    if (language.length)
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:language];
+    NSDate *midnight = [NSCalendar.currentCalendar startOfDayForDate:[NSDate date]];
+    return [formatter stringFromDate:[midnight dateByAddingTimeInterval:minutes * 60]];
+}
+
+// Wheel time picker for one schedule edge; every change persists and
+// re-evaluates the schedule immediately, so the effect is visible as soon
+// as the user goes back.
+@interface UrstaGhostTimePickerViewController : UIViewController
+- (instancetype)initWithTitle:(NSString *)title isStart:(BOOL)isStart;
+@end
+
+@implementation UrstaGhostTimePickerViewController {
+    BOOL _isStart;
+}
+
+- (instancetype)initWithTitle:(NSString *)title isStart:(BOOL)isStart {
+    self = [super init];
+    if (self) {
+        self.title = title;
+        _isStart = isStart;
     }
-    // switchChanged installs feature hooks before row.action runs, i.e.
-    // before the subkeys above are written; install again now that they
-    // hold their new values.
-    SPKInstallEnabledFeatureHooks();
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
+    UIDatePicker *picker = [[UIDatePicker alloc] init];
+    picker.datePickerMode = UIDatePickerModeTime;
+    picker.preferredDatePickerStyle = UIDatePickerStyleWheels;
+    picker.minuteInterval = 1;
+    picker.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    NSInteger minutes = _isStart ? SPKGhostModeScheduleStartMinutes() : SPKGhostModeScheduleEndMinutes();
+    NSDate *midnight = [NSCalendar.currentCalendar startOfDayForDate:[NSDate date]];
+    picker.date = [midnight dateByAddingTimeInterval:minutes * 60];
+    [picker addTarget:self action:@selector(timeChanged:) forControlEvents:UIControlEventValueChanged];
+    picker.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:picker];
+    [NSLayoutConstraint activateConstraints:@[
+        [picker.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [picker.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [picker.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:16],
+        [picker.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-16],
+    ]];
+}
+
+- (void)doneTapped {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)timeChanged:(UIDatePicker *)picker {
+    NSDateComponents *parts = [NSCalendar.currentCalendar components:(NSCalendarUnitHour | NSCalendarUnitMinute)
+                                                           fromDate:picker.date];
+    NSInteger minutes = parts.hour * 60 + parts.minute;
+    if (_isStart)
+        SPKGhostModeSetScheduleStartMinutes(minutes);
+    else
+        SPKGhostModeSetScheduleEndMinutes(minutes);
+}
+
+@end
+
+static void UrstaGhostPushTimePicker(NSString *title, BOOL isStart) {
+    UIViewController *picker = [[UrstaGhostTimePickerViewController alloc] initWithTitle:title isStart:isStart];
+    UIViewController *presenter = UrstaSecPresenter();
+    UINavigationController *nav = [presenter isKindOfClass:UINavigationController.class]
+                                      ? (UINavigationController *)presenter
+                                      : presenter.navigationController;
+    if (nav) {
+        [nav pushViewController:picker animated:YES];
+    } else {
+        UINavigationController *wrapper = [[UINavigationController alloc] initWithRootViewController:picker];
+        picker.navigationItem.rightBarButtonItem =
+            [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                                                          target:picker
+                                                          action:@selector(doneTapped)];
+        [presenter presentViewController:wrapper animated:YES completion:nil];
+    }
+}
+
+static SPKSetting *UrstaGhostTimeRow(NSString *title, BOOL isStart) {
+    SPKSetting *row = [SPKSetting buttonCellWithTitle:title
+                                             subtitle:nil
+                                                 icon:SPKSettingsIcon(@"clock")
+                                               action:^{
+                                                   UrstaGhostPushTimePicker(title, isStart);
+                                               }];
+    row.accessoryTextProvider = ^NSString * {
+        return UrstaGhostTimeString(isStart ? SPKGhostModeScheduleStartMinutes()
+                                            : SPKGhostModeScheduleEndMinutes());
+    };
+    row.enabledProvider = ^BOOL {
+        return [SPKPreferenceObjectForKey(SPKGhostModeScheduleEnabledKey) boolValue];
+    };
+    return row;
+}
+
+static SPKSetting *UrstaGhostDaysRow(void) {
+    NSArray<NSString *> *dayTitles = @[ SPKL(@"GHOST_MODE_DAY_SUNDAY"), SPKL(@"GHOST_MODE_DAY_MONDAY"),
+                                        SPKL(@"GHOST_MODE_DAY_TUESDAY"), SPKL(@"GHOST_MODE_DAY_WEDNESDAY"),
+                                        SPKL(@"GHOST_MODE_DAY_THURSDAY"), SPKL(@"GHOST_MODE_DAY_FRIDAY"),
+                                        SPKL(@"GHOST_MODE_DAY_SATURDAY") ];
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
+    // Display order follows the calendar's first weekday; the mask bit is
+    // always (weekday - 1) with 1 = Sunday.
+    NSInteger firstWeekday = NSCalendar.currentCalendar.firstWeekday;
+    for (NSInteger offset = 0; offset < 7; offset++) {
+        NSInteger weekday = (firstWeekday - 1 + offset) % 7 + 1;
+        SPKSetting *row = [SPKSetting switchCellWithTitle:dayTitles[weekday - 1]
+                                                     icon:SPKSettingsIcon(@"calendar")
+                                              defaultsKey:@""];
+        row.switchValueProvider = ^BOOL {
+            return (SPKGhostModeScheduleDaysMask() & (1 << (weekday - 1))) != 0;
+        };
+        row.switchChangeHandler = ^(BOOL isOn) {
+            NSInteger mask = SPKGhostModeScheduleDaysMask();
+            if (isOn)
+                mask |= (1 << (weekday - 1));
+            else
+                mask &= ~(1 << (weekday - 1));
+            SPKGhostModeSetScheduleDaysMask(mask);
+        };
+        [rows addObject:row];
+    }
+    SPKSetting *days = [SPKSetting navigationCellWithTitle:SPKL(@"GHOST_MODE_SCHEDULE_DAYS_TITLE")
+                                                  subtitle:@""
+                                                      icon:SPKSettingsIcon(@"calendar")
+                                               navSections:@[ SPKTopicSection(@"", rows, nil) ]];
+    days.accessoryTextProvider = ^NSString * {
+        NSInteger mask = SPKGhostModeScheduleDaysMask();
+        if (mask == 0x7F)
+            return SPKL(@"GHOST_MODE_SCHEDULE_DAYS_EVERY_DAY");
+        if (mask == 0)
+            return SPKL(@"GHOST_MODE_SCHEDULE_DAYS_NONE");
+        return [NSString stringWithFormat:@"%ld/7", (long)__builtin_popcount((unsigned)mask)];
+    };
+    days.enabledProvider = ^BOOL {
+        return [SPKPreferenceObjectForKey(SPKGhostModeScheduleEnabledKey) boolValue];
+    };
+    return days;
+}
+
+static SPKSetting *UrstaGhostExceptionRow(NSString *title, NSString *iconName, NSString *defaultsKey) {
+    SPKSetting *row = [SPKSetting switchCellWithTitle:title
+                                                 icon:SPKSettingsIcon(iconName)
+                                          defaultsKey:defaultsKey];
+    row.action = ^{
+        SPKGhostModeReapplyExceptions();
+    };
+    return row;
 }
 
 @implementation SPKUrstaSecurityPrivacySettingsProvider
 + (SPKSetting *)rootSetting {
     SPKSetting *ghost = [SPKSetting switchCellWithTitle:SPKL(@"GHOST_MODE_TITLE")
                                                    icon:SPKSettingsIcon(@"eye")
-                                            defaultsKey:@"ursta_ghost_mode"];
+                                            defaultsKey:SPKGhostModeEnabledKey];
     ghost.helpText = SPKL(@"GHOST_MODE_HELP");
     ghost.reloadsTableOnSwitchChange = YES;
     ghost.action = ^{
-        UrstaGhostModeApply();
+        SPKGhostModeApplyManualToggle();
     };
     SPKSetting *lockSwitch = [SPKSetting switchCellWithTitle:SPKL(@"TOOLS_GENERAL_SETTINGS_PASSCODE_LOCK_TITLE")
                                                         icon:SPKSettingsIcon(@"lock")
@@ -112,8 +232,30 @@ static void UrstaGhostModeApply(void) {
                                        completion:^(__unused BOOL s) {}];
     }];
     change.enabledProvider = ^BOOL { return [SPKSettingsLockManager sharedManager].isLockEnabled; };
+    SPKSetting *schedule = [SPKSetting switchCellWithTitle:SPKL(@"GHOST_MODE_SCHEDULE_ENABLE_TITLE")
+                                                      icon:SPKSettingsIcon(@"clock")
+                                               defaultsKey:SPKGhostModeScheduleEnabledKey];
+    schedule.helpText = SPKL(@"GHOST_MODE_SCHEDULE_ENABLE_HELP");
+    schedule.reloadsTableOnSwitchChange = YES;
+    schedule.action = ^{
+        SPKGhostModeEvaluateSchedule();
+    };
     return SPKTopicNavigationSetting(SPKL(@"URSTA_SECURITY_PRIVACY_TITLE"), @"lock", 24.0, @[
         SPKTopicSection(SPKL(@"GHOST_MODE_TITLE"), @[ghost], nil),
+        SPKTopicSection(SPKL(@"GHOST_MODE_SCHEDULE_HEADER"), @[
+            schedule,
+            UrstaGhostTimeRow(SPKL(@"GHOST_MODE_SCHEDULE_START_TITLE"), YES),
+            UrstaGhostTimeRow(SPKL(@"GHOST_MODE_SCHEDULE_END_TITLE"), NO),
+            UrstaGhostDaysRow(),
+        ],
+                        SPKL(@"GHOST_MODE_SCHEDULE_FOOTER")),
+        SPKTopicSection(SPKL(@"GHOST_MODE_EXCEPTIONS_HEADER"), @[
+            UrstaGhostExceptionRow(SPKL(@"GHOST_MODE_EXCEPT_TYPING_TITLE"), @"keyboard", SPKGhostModeExceptTypingKey),
+            UrstaGhostExceptionRow(SPKL(@"GHOST_MODE_EXCEPT_SEEN_TITLE"), @"eye", SPKGhostModeExceptSeenKey),
+            UrstaGhostExceptionRow(SPKL(@"GHOST_MODE_EXCEPT_STORY_TITLE"), @"story", SPKGhostModeExceptStoryKey),
+            UrstaGhostExceptionRow(SPKL(@"GHOST_MODE_EXCEPT_ACTIVITY_TITLE"), @"activity", SPKGhostModeExceptActivityKey),
+        ],
+                        SPKL(@"GHOST_MODE_EXCEPTIONS_FOOTER")),
         SPKTopicSection(SPKL(@"TOOLS_SETTINGS_LOCK_HEADER"), @[lockSwitch, change], nil),
     ]);
 }
