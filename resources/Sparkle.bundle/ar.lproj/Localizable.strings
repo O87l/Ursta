@@ -2281,6 +2281,8 @@
 "URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_TITLE" = "وضع الرسائل فقط: زر الاختصار العلوي";
 "URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_SUBTITLE" = "عند إبقاء تبويب الرسائل فقط، إخفاء شريط التبويب";
 "URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_TITLE" = "وضع الرسائل فقط: إخفاء شريط التبويب";
+"URSTA_LIVE_HIDE_COMMENTS_HELP" = "يخفي التعليقات الظاهرة فوق البث المباشر، بما فيها إشعارات الانضمام داخله. تبقى ظاهراً في قائمة المشاهدين — هذا لا يجعل مشاهدة البث مجهولة.";
+"URSTA_LIVE_HIDE_COMMENTS_TITLE" = "إخفاء تعليقات البث المباشر";
 "URSTA_MSG_ADD_CHAT_CONFIRM" = "بحث";
 "URSTA_MSG_ADD_CHAT_CONFIRM_TITLE" = "إخفاء هذه المحادثة؟";
 "URSTA_MSG_ADD_CHAT_FAILED_MESSAGE" = "تعذر العثور على هذا الحساب. تحقق من اسم المستخدم وحاول مرة أخرى.";

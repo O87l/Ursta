@@ -304,6 +304,7 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"ursta_reels_top_toolbar" : @(YES),
         @"ursta_reels_hide_live_previews" : @(NO),
         @"ursta_stories_hide_comments" : @(NO),
+        @"ursta_live_hide_comments" : @(NO),
         @"ursta_plus_unlock" : @(NO),
         @"ursta_instants_full_quality" : @(NO),
         @"ursta_instants_text_overlay" : @(NO),

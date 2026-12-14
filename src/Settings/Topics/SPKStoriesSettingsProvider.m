@@ -222,6 +222,10 @@ static NSArray *SPKStoriesSettingsSections(void) {
                                            icon:SPKSettingsIcon(@"comment")
                                     defaultsKey:@"ursta_stories_hide_comments"],
                                SPKL(@"URSTA_STORIES_HIDE_COMMENTS_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_LIVE_HIDE_COMMENTS_TITLE")
+                                           icon:SPKSettingsIcon(@"comment")
+                                    defaultsKey:@"ursta_live_hide_comments"],
+                               SPKL(@"URSTA_LIVE_HIDE_COMMENTS_HELP")),
         ],
                         nil)
     ];

@@ -2281,6 +2281,8 @@
 "URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_TITLE" = "Messages-Only: Header Shortcut";
 "URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_SUBTITLE" = "When only the Messages tab is kept, hide the tab bar";
 "URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_TITLE" = "Messages-Only: Hide Tab Bar";
+"URSTA_LIVE_HIDE_COMMENTS_HELP" = "Hides the comment stream over a live, including the \"joined\" notices shown inside it. You still appear in the viewer list — this does not make live viewing anonymous.";
+"URSTA_LIVE_HIDE_COMMENTS_TITLE" = "Hide Live Comments";
 "URSTA_MSG_ADD_CHAT_CONFIRM" = "Search";
 "URSTA_MSG_ADD_CHAT_CONFIRM_TITLE" = "Hide this chat?";
 "URSTA_MSG_ADD_CHAT_FAILED_MESSAGE" = "That account could not be resolved. Check the username and try again.";

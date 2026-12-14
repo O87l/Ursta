@@ -138,6 +138,21 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Disable App Icon Gesture**: Stops the feed header logo long-press from opening Instagram's app icon picker (Sparkle has its own under Settings).
 - **Hide Stories Tray**, **Hide Entire Feed**, **Hide Suggested Posts**, **Hide Suggested Accounts**, **Hide Suggested Reels**, **Hide Suggested Threads**.
 - **Hide Repost Button**: Removes the repost button from posts. **(restart)**
+- **Grid Feed — not implemented (blocker)**: RyukGram's grid feed is not a
+  layout tweak on Instagram's feed; its string dump shows a full replacement
+  surface of its own (`grid_feed_cache`, `grid_feed_chrome`,
+  `grid_feed_columns`, per-element info toggles `grid_feed_el_*`, pinch to
+  change columns, tap a post to open it). Ursta has no equivalent surface,
+  and forcing Instagram's own feed (`IGMainFeedViewController`, mixed-height
+  media/UFI/comment cells) into columns by overriding its collection layout
+  has no verified hook point in this codebase — cell sizing, pagination and
+  scroll restoration would all be guesswork, the same blind-layout failure
+  mode as the 2.0/2.1 theme covering content. A real grid feed means
+  building a replacement feed surface (own fetch/pagination/cache, tap opens
+  the native post) and testing it on device; until that is scoped as its own
+  feature, there is no safe partial to ship. The existing grid-adjacent
+  options remain **Hide Explore Posts Grid** (Interface) and the feed
+  hide-toggles above.
 
 ### Metrics
 - **Hide Like / Comment / Repost / Reshare Count** under feed posts.
@@ -190,6 +205,28 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Show Story Mentions**: Adds a mentions button listing mentioned users. Each account appears once no matter how many mention stickers point at it, and the story's own author is left out of the list. Tapping a user opens their real profile over the story viewer instead of closing it, so swiping back or tapping the back button returns you straight to the story. The follow button beside each account is Instagram's own control, showing Follow, Following, Requested, or Follow back.
 - **Mention Count Badge**: Shows the number of unique mentioned accounts on the story mentions button. Requires Show Story Mentions. The badge is redacted along with the button when Hide UI on Capture is on.
 - **Show Poll Vote Counts**: Shows vote counts next to poll options.
+
+### Live
+- **Hide Live Comments** *(Stories → Other)*: Hides the comment stream over a
+  live (`IGLiveCommentsContainerViewController`), including the "X joined"
+  notices that render inside it. Takes effect without a restart and only
+  undoes its own hiding, so Instagram's own comment dismissal still works.
+  This is a viewing-comfort toggle only — you still appear in the
+  broadcaster's viewer list exactly as before.
+- **Anonymous Live Viewing — not implemented (blocker)**: Ursta has no live
+  hooks at all today, and the RyukGram string dump only proves the feature
+  exists (pref key `live_anonymous_view`, next to `live_hide_comments`); it
+  contains no join/heartbeat endpoint and no viewer-registration selector to
+  hook. Dropping a guessed "join" request is not safe blind: the join/info
+  response may carry the stream manifest or comment token, so blocking it
+  could break live playback outright, while blocking only a heartbeat could
+  still leave the initial join visible in the viewer list — a toggle that
+  claims anonymity it does not deliver. Unblocking needs on-device
+  inspection first: capture the requests Instagram makes when entering a
+  live, identify which one registers the viewer, then verify that
+  suppressing it keeps playback working and keeps the account out of the
+  viewer list (checked from a second account). Only then should the toggle
+  ship, named for what it actually guarantees.
 
 ---
 

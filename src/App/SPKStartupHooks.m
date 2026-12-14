@@ -118,6 +118,7 @@ FOUNDATION_EXPORT void SPKInstallUrstaPlusUnlockHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaFakeLocationHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaForceArabicHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaGuaranteedEntryHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaLiveCommentsHooksIfEnabled(void);
 
 // Master kill switch: when YES, suppress all feature hook installation, but
 // keep the home long-press shortcut so users can still reach Settings to turn
@@ -242,6 +243,7 @@ void SPKInstallStorySurfaceHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallHideViewerPlusButtonHooksIfEnabled);
     SPK_INSTALL(SPKInstallSearchStoryViewersHooksIfEnabled);
     SPK_INSTALL(SPKInstallStoryVideoStickerHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaLiveCommentsHooksIfEnabled);
 }
 
 void SPKInstallReelsSurfaceHooksIfNeeded(void) {
