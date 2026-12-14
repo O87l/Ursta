@@ -39,6 +39,10 @@ static NSString *UrstaDisplayBundleID(void) {
                                  subtitle:@"@087.n" // SPK_I18N_IGNORE: account handle
                                        icon:SPKSettingsSystemIcon(@"music.note", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                       url:@"https://www.tiktok.com/@087.n"],
+            [SPKSetting linkCellWithTitle:@"Instagram — عبدالباسط خضير" // SPK_I18N_IGNORE: account name
+                                 subtitle:@"@087.e" // SPK_I18N_IGNORE: account handle
+                                       icon:SPKSettingsIcon(@"app")
+                                      url:@"https://instagram.com/087.e"],
             [SPKSetting linkCellWithTitle:@"الموقع الرسمي" // SPK_I18N_IGNORE: link title
                                  subtitle:@"o87l.github.io" // SPK_I18N_IGNORE: site address
                                        icon:SPKSettingsIcon(@"app")
