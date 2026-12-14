@@ -261,7 +261,7 @@ static void SPKInstallReelsTopToolbar(UIView *bar) {
 %hook _TtC33IGSundialViewerNavigationBarSwift28IGSundialViewerNavigationBar
 - (void)didMoveToWindow {
     %orig;
-    if (self.window)
+    if (((UIView *)self).window)
         SPKInstallReelsTopToolbar((UIView *)self);
 }
 - (void)layoutSubviews {
@@ -273,7 +273,7 @@ static void SPKInstallReelsTopToolbar(UIView *bar) {
 %hook IGSundialViewerNavigationBarOld
 - (void)didMoveToWindow {
     %orig;
-    if (self.window)
+    if (((UIView *)self).window)
         SPKInstallReelsTopToolbar((UIView *)self);
 }
 - (void)layoutSubviews {
