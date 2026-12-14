@@ -1,13 +1,22 @@
 #import "../../InstagramHeaders.h"
 #import "SPKStrings.h"
 #import "../../Utils.h"
+#import "../../Shared/UI/SPKUndoAction.h"
 
 #import <objc/message.h>
 
 ////////////////////////////////////////////////////////
 
 #define CONFIRMFOLLOW(orig)                                                     \
-    if ([SPKUtils getBoolPref:@"profile_confirm_follow"]) {                     \
+    if (SPKUndoActionIsPerforming()) {                                          \
+        return orig;                                                            \
+    } else if (SPKUndoActionGate(SPKL(@"URSTA_CONFIRM_UNDO_PENDING_FOLLOW"),    \
+                                 ^(void) {                                      \
+                                     orig;                                      \
+                                 },                                             \
+                                 nil)) {                                        \
+        /* Held behind the undo banner. */                                      \
+    } else if ([SPKUtils getBoolPref:@"profile_confirm_follow"]) {              \
         SPKLog(@"General", @"[Sparkle] Confirm follow triggered");              \
                                                                                 \
         [SPKUtils                                                               \
@@ -45,7 +54,18 @@ static NSInteger SPKFollowControllerStatus(id controller) {
 static BOOL spk_unfollowConfirmed = NO;
 
 static void SPKConfirmUnfollowElseRestore(void (^perform)(void), void (^restore)(void)) {
-    if (spk_unfollowConfirmed || ![SPKUtils getBoolPref:@"profile_confirm_unfollow"]) {
+    if (spk_unfollowConfirmed || SPKUndoActionIsPerforming()) {
+        perform();
+        return;
+    }
+
+    // Undo timer replaces the dialog (and holds the unfollow even when the
+    // confirm-unfollow pref itself is off).
+    if (SPKUndoActionGate(SPKL(@"URSTA_CONFIRM_UNDO_PENDING_UNFOLLOW"), perform, restore)) {
+        return;
+    }
+
+    if (![SPKUtils getBoolPref:@"profile_confirm_unfollow"]) {
         perform();
         return;
     }
@@ -69,8 +89,17 @@ static void SPKConfirmUnfollow(void (^perform)(void)) {
 // state. The prompt has to be worded from that state rather than from the button that was tapped,
 // or ending a follow is announced as starting one.
 static void SPKConfirmFollowToggle(BOOL isFollowing, void (^perform)(void)) {
+    if (SPKUndoActionIsPerforming()) {
+        perform();
+        return;
+    }
+
     if (isFollowing) {
         SPKConfirmUnfollow(perform);
+        return;
+    }
+
+    if (SPKUndoActionGate(SPKL(@"URSTA_CONFIRM_UNDO_PENDING_FOLLOW"), perform, nil)) {
         return;
     }
 
@@ -251,6 +280,14 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
 static void (*orig_listSectionController)(id, SEL, id, id);
 
 static void hooked_listSectionController(id self, SEL _cmd, id arg1, id arg2) {
+    if (SPKUndoActionGate(SPKL(@"URSTA_CONFIRM_UNDO_PENDING_FOLLOW"),
+                          ^{
+                              orig_listSectionController(self, _cmd, arg1, arg2);
+                          },
+                          nil)) {
+        return;
+    }
+
     if ([SPKUtils getBoolPref:@"profile_confirm_follow"]) {
 
         [SPKUtils
@@ -375,7 +412,8 @@ static void SPKInstallFollowAllConfirmHook(void) {
 }
 
 void SPKInstallFollowConfirmHooksIfNeeded(void) {
-    if (![SPKUtils getBoolPref:@"profile_confirm_follow"] && ![SPKUtils getBoolPref:@"profile_confirm_unfollow"])
+    if (![SPKUtils getBoolPref:@"profile_confirm_follow"] && ![SPKUtils getBoolPref:@"profile_confirm_unfollow"] &&
+        !SPKUndoActionIsEnabled())
         return;
 
     static dispatch_once_t onceToken;

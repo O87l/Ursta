@@ -2,6 +2,7 @@
 #import "App/SPKFlexLoader.h"
 #import "InstagramHeaders.h"
 #import "Shared/ActionButton/ActionButtonCore.h"
+#import "Shared/UI/SPKUndoAction.h"
 #import "Tweak.h"
 #import "Utils.h"
 #import <objc/message.h>
@@ -703,6 +704,17 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 }
 
 - (void)UFIButtonBarDidTapOnRepost:(id)arg1 {
+    if (SPKUndoActionGate(SPKL(@"URSTA_CONFIRM_UNDO_PENDING_REPOST"),
+                          ^{
+                              %orig;
+                              SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSourceFeed);
+                          },
+                          ^{
+                              SPKConsumePendingRepostFeedback(SPKActionButtonSourceFeed);
+                          })) {
+        return;
+    }
+
     if ([SPKUtils getBoolPref:@"feed_confirm_repost"]) {
         SPKLog(@"General", @"[Sparkle] Confirm repost triggered");
 
@@ -746,6 +758,17 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 %hook IGSundialViewerVerticalUFI
 // IG 436+ variant: handler renamed to `didTapRepostButton` (no underscore, no arg).
 - (void)didTapRepostButton {
+    if (SPKUndoActionGate(SPKL(@"URSTA_CONFIRM_UNDO_PENDING_REPOST"),
+                          ^{
+                              %orig;
+                              SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSourceReels);
+                          },
+                          ^{
+                              SPKConsumePendingRepostFeedback(SPKActionButtonSourceReels);
+                          })) {
+        return;
+    }
+
     if ([SPKUtils getBoolPref:@"reels_confirm_repost"]) {
         SPKLog(@"General", @"[Sparkle] Confirm repost triggered");
 
@@ -767,6 +790,17 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 }
 
 - (void)_didTapRepostButton {
+    if (SPKUndoActionGate(SPKL(@"URSTA_CONFIRM_UNDO_PENDING_REPOST"),
+                          ^{
+                              %orig;
+                              SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSourceReels);
+                          },
+                          ^{
+                              SPKConsumePendingRepostFeedback(SPKActionButtonSourceReels);
+                          })) {
+        return;
+    }
+
     if ([SPKUtils getBoolPref:@"reels_confirm_repost"]) {
         SPKLog(@"General", @"[Sparkle] Confirm repost triggered");
 
@@ -788,6 +822,17 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 }
 
 - (void)_didTapRepostButton:(id)arg1 {
+    if (SPKUndoActionGate(SPKL(@"URSTA_CONFIRM_UNDO_PENDING_REPOST"),
+                          ^{
+                              %orig;
+                              SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSourceReels);
+                          },
+                          ^{
+                              SPKConsumePendingRepostFeedback(SPKActionButtonSourceReels);
+                          })) {
+        return;
+    }
+
     if ([SPKUtils getBoolPref:@"reels_confirm_repost"]) {
         SPKLog(@"General", @"[Sparkle] Confirm repost triggered");
 
@@ -997,7 +1042,8 @@ void SPKInstallTweakFeedHooksIfNeeded(void) {
     }
 
     if (SPKAnyPrefEnabled(@[
-            @"feed_confirm_repost"
+            @"feed_confirm_repost",
+            kSPKUndoActionEnabledKey
         ])) {
         static dispatch_once_t confirmOnceToken;
         dispatch_once(&confirmOnceToken, ^{
@@ -1015,7 +1061,8 @@ void SPKInstallTweakReelsHooksIfNeeded(void) {
     SPKInstallTweakPrivacyHooksIfNeeded();
 
     if (!SPKAnyPrefEnabled(@[
-            @"reels_confirm_repost"
+            @"reels_confirm_repost",
+            kSPKUndoActionEnabledKey
         ])) {
         return;
     }

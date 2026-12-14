@@ -12,6 +12,7 @@
 #import "../../Shared/UI/SPKMediaChrome.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
+#import "../../Shared/UI/SPKUndoAction.h"
 #import <objc/message.h>
 #import <objc/runtime.h>
 
@@ -363,7 +364,12 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
         else
             [SPKInstagramAPI followUserPK:pk completion:done];
     };
-    if (!unfollowing && [SPKUtils getBoolPref:@"profile_confirm_follow"]) {
+    if (SPKUndoActionGate(unfollowing ? SPKL(@"URSTA_CONFIRM_UNDO_PENDING_UNFOLLOW")
+                                      : SPKL(@"URSTA_CONFIRM_UNDO_PENDING_FOLLOW"),
+                          doIt,
+                          nil)) {
+        // Held behind the undo banner.
+    } else if (!unfollowing && [SPKUtils getBoolPref:@"profile_confirm_follow"]) {
         [SPKUtils showConfirmation:doIt
                              title:SPKL(@"PROFILE_CONFIRMATION_CONFIRM_FOLLOW_TITLE")
                            message:SPKL(@"GENERAL_FOLLOW_CONFIRM_FOLLOW_ACCOUNT_CONFIRMATION_MESSAGE")];

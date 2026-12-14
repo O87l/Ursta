@@ -1,5 +1,6 @@
 #import "SPKStrings.h"
 #import "../../Utils.h"
+#import "../../Shared/UI/SPKUndoAction.h"
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <substrate.h>
@@ -126,6 +127,19 @@ static void SPKPresentLikeToggleConfirmation(BOOL isUnlike,
                                              NSString *unlikeTitle,
                                              NSString *unlikeMessage,
                                              void (^handler)(void)) {
+    // A held like being performed travels through the other hooked layers;
+    // let it through instead of asking about it at the next layer.
+    if (SPKUndoActionIsPerforming()) {
+        handler();
+        return;
+    }
+    // Undo timer replaces the dialog: the like is held, not asked about.
+    if (SPKUndoActionGate(isUnlike ? SPKL(@"URSTA_CONFIRM_UNDO_PENDING_UNLIKE")
+                                   : SPKL(@"URSTA_CONFIRM_UNDO_PENDING_LIKE"),
+                          handler,
+                          nil)) {
+        return;
+    }
     [SPKUtils showConfirmation:handler
                          title:(isUnlike ? unlikeTitle : likeTitle)
                          message:(isUnlike ? unlikeMessage : likeMessage)];
@@ -295,7 +309,7 @@ static BOOL SPKCommentButtonIsDislike(id button) {
     if (SPKBypassFeedPostLikeConfirm) {                                                                  \
         return orig;                                                                                     \
     }                                                                                                    \
-    if ([SPKUtils getBoolPref:@"feed_confirm_post_like"]) {                                              \
+    if ([SPKUtils getBoolPref:@"feed_confirm_post_like"] || SPKUndoActionIsEnabled()) {                                              \
         BOOL isUnlike = SPKFeedLikeIsUnlike((button), (context));                                        \
         SPKLog(@"General", @"[Sparkle] Confirm feed post %@ triggered", isUnlike ? @"unlike" : @"like"); \
         SPKPresentLikeToggleConfirmation(                                                                \
@@ -312,7 +326,7 @@ static BOOL SPKCommentButtonIsDislike(id button) {
     }
 
 #define CONFIRMFEEDDOUBLETAPLIKE(context, orig)                                                                \
-    if ([SPKUtils getBoolPref:@"feed_confirm_double_tap_like"]) {                                              \
+    if ([SPKUtils getBoolPref:@"feed_confirm_double_tap_like"] || SPKUndoActionIsEnabled()) {                                              \
         BOOL isUnlike = SPKFeedLikeIsUnlike(nil, (context));                                                   \
         SPKLog(@"General", @"[Sparkle] Confirm feed double-tap %@ triggered", isUnlike ? @"unlike" : @"like"); \
         SPKPresentLikeToggleConfirmation(                                                                      \
@@ -332,7 +346,7 @@ static BOOL SPKCommentButtonIsDislike(id button) {
     if (SPKBypassCommentLikeConfirm || SPKCommentButtonIsDislike(button)) {                            \
         return orig;                                                                                   \
     }                                                                                                  \
-    if ([SPKUtils getBoolPref:@"general_comments_confirm_like"]) {                                     \
+    if ([SPKUtils getBoolPref:@"general_comments_confirm_like"] || SPKUndoActionIsEnabled()) {                                     \
         BOOL isUnlike = SPKCommentLikeIsUnlike((button), (context));                                   \
         SPKLog(@"General", @"[Sparkle] Confirm comment %@ triggered", isUnlike ? @"unlike" : @"like"); \
         SPKPresentLikeToggleConfirmation(                                                              \
@@ -359,7 +373,7 @@ static BOOL SPKCommentButtonIsDislike(id button) {
     CONFIRMCOMMENTLIKE(context, button, orig)
 
 #define CONFIRMREELSLIKE(context, button, orig)                                                      \
-    if ([SPKUtils getBoolPref:@"reels_confirm_like"]) {                                              \
+    if ([SPKUtils getBoolPref:@"reels_confirm_like"] || SPKUndoActionIsEnabled()) {                                              \
         BOOL isUnlike = SPKFeedLikeIsUnlike((button), (context));                                    \
         SPKLog(@"General", @"[Sparkle] Confirm reels %@ triggered", isUnlike ? @"unlike" : @"like"); \
         SPKPresentLikeToggleConfirmation(                                                            \
@@ -376,7 +390,7 @@ static BOOL SPKCommentButtonIsDislike(id button) {
     }
 
 #define CONFIRMREELSDOUBLETAPLIKE(context, orig)                                                                \
-    if ([SPKUtils getBoolPref:@"reels_confirm_double_tap_like"]) {                                              \
+    if ([SPKUtils getBoolPref:@"reels_confirm_double_tap_like"] || SPKUndoActionIsEnabled()) {                                              \
         BOOL isUnlike = SPKFeedLikeIsUnlike(nil, (context));                                                    \
         SPKLog(@"General", @"[Sparkle] Confirm reels double-tap %@ triggered", isUnlike ? @"unlike" : @"like"); \
         SPKPresentLikeToggleConfirmation(                                                                       \
@@ -803,7 +817,7 @@ static void SPKInstallStoryReplyHooksIfNeeded(void) {
 
 static void (*orig_spkReelsLikeHandlerTap)(id, SEL, id, id, BOOL) = NULL;
 static void spkReelsLikeHandlerTap(id self, SEL _cmd, id context, id likeButton, BOOL willAnimate) {
-    if (![SPKUtils getBoolPref:@"reels_confirm_like"]) {
+    if (![SPKUtils getBoolPref:@"reels_confirm_like"] && !SPKUndoActionIsEnabled()) {
         if (orig_spkReelsLikeHandlerTap)
             orig_spkReelsLikeHandlerTap(self, _cmd, context, likeButton, willAnimate);
         return;
@@ -827,7 +841,7 @@ static void spkReelsLikeHandlerTap(id self, SEL _cmd, id context, id likeButton,
 
 static void (*orig_spkReelsLikeHandlerTapCompletion)(id, SEL, id, id, BOOL, id) = NULL;
 static void spkReelsLikeHandlerTapCompletion(id self, SEL _cmd, id context, id likeButton, BOOL willAnimate, id completion) {
-    if (![SPKUtils getBoolPref:@"reels_confirm_like"]) {
+    if (![SPKUtils getBoolPref:@"reels_confirm_like"] && !SPKUndoActionIsEnabled()) {
         if (orig_spkReelsLikeHandlerTapCompletion)
             orig_spkReelsLikeHandlerTapCompletion(self, _cmd, context, likeButton, willAnimate, completion);
         return;
@@ -851,7 +865,7 @@ static void spkReelsLikeHandlerTapCompletion(id self, SEL _cmd, id context, id l
 }
 
 static void SPKInstallReelsSwiftLikeConfirmHookIfNeeded(void) {
-    if (![SPKUtils getBoolPref:@"reels_confirm_like"])
+    if (![SPKUtils getBoolPref:@"reels_confirm_like"] && !SPKUndoActionIsEnabled())
         return;
 
     static dispatch_once_t onceToken;
@@ -881,6 +895,7 @@ void SPKInstallLikeConfirmHooksIfNeeded(void) {
         ![SPKUtils getBoolPref:@"general_comments_confirm_like"] &&
         ![SPKUtils getBoolPref:@"reels_confirm_like"] &&
         ![SPKUtils getBoolPref:@"reels_confirm_double_tap_like"] &&
+        !SPKUndoActionIsEnabled() &&
         !SPKStoryInteractionHooksNeeded()) {
         return;
     }

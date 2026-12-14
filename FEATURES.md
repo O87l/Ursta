@@ -28,6 +28,8 @@ marked **(restart)** and prompt for a relaunch when changed.
 - **Hide Recent Searches** *(restart)*: Hides existing recent searches and stops search bars from saving new queries.
 - **Copy Links Without Tracking**: Strips the username path and tracking parameters from copied links.
 - **Hold Send to Copy Link**: Long-press the send/share button to copy the post link.
+- **Silent Camera Shutter** *(Ursta General)*: Mutes the camera shutter click when taking a photo in Instagram, including where iOS normally forces the sound.
+- **Undo Timer for Like / Follow / Repost** + **Undo Delay** *(Confirm Actions)*: Likes, follows, unfollows and reposts are held for a few seconds (2–15) behind an Undo banner, then sent; tapping Undo cancels them. Replaces the confirmation dialog for those actions.
 
 ### Sharing
 - **Hide Create Group Button**: Hides the create group button on the Instagram send/share sheet.
@@ -241,6 +243,9 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Show Progress Scrubber**: Always shows the progress bar.
 - **Disable Auto-Unmuting Reels**: Prevents unmute on volume/silent-switch changes. **(restart)**
 - **Disable Reels Tab Refresh**: No refresh when re-tapping the Reels tab.
+- **Auto-Scroll Reels**: Advances to the next reel when the current video ends; never scrolls while you are touching the screen.
+- **Skip Sponsored Reels** / **Skip Photo Reels**: Automatically moves past sponsored / photo reels shortly after they appear.
+- **Picture in Picture**: Adds a PiP button to reels and feed videos; tap it to keep watching in a floating window while using other apps.
 
 ### Limits
 - **Disable Scrolling Reels**: Blocks scrolling to the next reel. **(restart)**

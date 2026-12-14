@@ -129,11 +129,24 @@ jobs:
                             if name.endswith('cookies.dylib'):
                                 struct.pack_into('<I',data,p,0x18); print('weakened',name)
                         p+=size
+                # Ursta PiP: picture-in-picture continuation needs the audio
+                # background mode in the host app's Info.plist.
+                plist=plistlib.loads(zin.read(plist_name))
+                modes=plist.get('UIBackgroundModes') or []
+                if 'audio' not in modes:
+                    modes.append('audio'); plist['UIBackgroundModes']=modes
+                    print('added UIBackgroundModes audio for PiP')
+                plist_data=plistlib.dumps(plist, fmt=plistlib.FMT_BINARY)
                 with zipfile.ZipFile(dst,'w',zipfile.ZIP_DEFLATED) as zout:
                     for item in zin.infolist():
                         if item.filename.endswith('/cookies.dylib'):
                             print('dropped',item.filename); continue
-                        zout.writestr(item, bytes(data) if item.filename==exe_path else zin.read(item.filename))
+                        if item.filename==exe_path:
+                            zout.writestr(item, bytes(data))
+                        elif item.filename==plist_name:
+                            zout.writestr(item, plist_data)
+                        else:
+                            zout.writestr(item, zin.read(item.filename))
                 PYEOF
                 mv packages/clean.ipa packages/com.burbn.instagram.ipa
 

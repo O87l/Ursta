@@ -189,6 +189,10 @@ static NSArray<SPKSetting *> *SPKGeneralMediaPreviewRows(void) {
                 s.helpText = SPKL(@"URSTA_GEN_HIDE_APP_BADGE_HELP");
                 s;
             }),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_SILENT_SHUTTER_TITLE")
+                                                          icon:SPKSettingsSystemIcon(@"camera", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                   defaultsKey:@"ursta_silent_shutter"],
+                               SPKL(@"URSTA_GEN_SILENT_SHUTTER_HELP")),
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_KEEP_MUSIC_PLAYING_TITLE")
                                                           icon:SPKSettingsIcon(@"audio")
                                                    defaultsKey:@"ursta_general_keep_music_playing"],

@@ -309,6 +309,15 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"ursta_instants_full_quality" : @(NO),
         @"ursta_instants_text_overlay" : @(NO),
         @"ursta_reels_playback_speed" : @"1",
+        // Silent shutter / reels auto-scroll + skip / PiP / undo timer:
+        // everything off until the user opts in.
+        @"ursta_silent_shutter" : @(NO),
+        @"ursta_reels_auto_scroll" : @(NO),
+        @"ursta_reels_skip_sponsored" : @(NO),
+        @"ursta_reels_skip_photos" : @(NO),
+        @"ursta_pip_enabled" : @(NO),
+        @"ursta_confirm_undo_enabled" : @(NO),
+        @"ursta_confirm_undo_delay_seconds" : @(5),
         @"ursta_stories_archive_enabled" : @(NO),
         @"ursta_stories_archive_save_viewers" : @(YES),
         @"ursta_follow_requests_track" : @(NO),

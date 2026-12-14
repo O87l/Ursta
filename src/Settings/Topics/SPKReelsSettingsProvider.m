@@ -29,6 +29,22 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                                          icon:SPKSettingsIcon(@"clock")
                                          menu:SPKUrstaPlaybackSpeedMenu()],
                                SPKL(@"URSTA_FEED_PLAYBACK_SPEED_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_REELS_AUTO_SCROLL_TITLE")
+                                           icon:SPKSettingsIcon(@"autoscroll")
+                                    defaultsKey:@"ursta_reels_auto_scroll"],
+                               SPKL(@"URSTA_REELS_AUTO_SCROLL_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_REELS_SKIP_SPONSORED_TITLE")
+                                           icon:SPKSettingsIcon(@"ads")
+                                    defaultsKey:@"ursta_reels_skip_sponsored"],
+                               SPKL(@"URSTA_REELS_SKIP_SPONSORED_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_REELS_SKIP_PHOTOS_TITLE")
+                                           icon:SPKSettingsIcon(@"photo")
+                                    defaultsKey:@"ursta_reels_skip_photos"],
+                               SPKL(@"URSTA_REELS_SKIP_PHOTOS_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_PIP_TITLE")
+                                           icon:SPKSettingsSystemIcon(@"pip", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                    defaultsKey:@"ursta_pip_enabled"],
+                               SPKL(@"URSTA_PIP_HELP")),
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"REELS_BEHAVIOR_SHOW_PROGRESS_SCRUBBER_TITLE")
                                            icon:SPKSettingsIcon(@"clock")
                                     defaultsKey:@"reels_show_scrubber"],

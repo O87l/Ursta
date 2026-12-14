@@ -118,6 +118,9 @@ FOUNDATION_EXPORT void SPKInstallUrstaPlusUnlockHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaFakeLocationHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaForceArabicHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaGuaranteedEntryHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaSilentShutterHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaReelsAutoScrollHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaPiPHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaLiveCommentsHooksIfEnabled(void);
 
 // Master kill switch: when YES, suppress all feature hook installation, but
@@ -219,6 +222,7 @@ void SPKInstallFeedSurfaceHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallCopyDescriptionHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideMetricsHooksIfEnabled);
     SPK_INSTALL(SPKInstallDisableAppIconGestureHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaPiPHooksIfEnabled);
 }
 
 void SPKInstallStorySurfaceHooksIfNeeded(void) {
@@ -263,6 +267,8 @@ void SPKInstallReelsSurfaceHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallDisableScrollingReelsHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideRepostButtonHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideMetricsHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaReelsAutoScrollHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaPiPHooksIfEnabled);
 }
 
 void SPKInstallMessagesSurfaceHooksIfNeeded(void) {
@@ -359,6 +365,7 @@ void SPKInstallGeneralUIHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallUrstaPlusUnlockHooksIfEnabled);
     SPK_INSTALL(SPKInstallUrstaFakeLocationHooksIfEnabled);
     SPK_INSTALL(SPKInstallUrstaForceArabicHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaSilentShutterHooksIfEnabled);
 }
 
 void SPKInstallEnabledFeatureHooks(void) {

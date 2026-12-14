@@ -264,6 +264,19 @@ static SPKSetting *UrstaGhostExceptionRow(NSString *title, NSString *iconName, N
 @implementation SPKUrstaConfirmActionsSettingsProvider
 + (SPKSetting *)rootSetting {
     return SPKTopicNavigationSetting(SPKL(@"URSTA_CONFIRM_ACTIONS_TITLE"), @"check", 24.0, @[
+        SPKTopicSection(SPKL(@"URSTA_CONFIRM_UNDO_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_CONFIRM_UNDO_TITLE") icon:SPKSettingsIcon(@"undo_circle") defaultsKey:@"ursta_confirm_undo_enabled"], SPKL(@"URSTA_CONFIRM_UNDO_HELP")),
+            SPKSettingWithHelp([SPKSetting stepperCellWithTitle:SPKL(@"URSTA_CONFIRM_UNDO_DELAY_TITLE")
+                                                       subtitle:@""
+                                                           icon:SPKSettingsIcon(@"clock")
+                                                    defaultsKey:@"ursta_confirm_undo_delay_seconds"
+                                                            min:2
+                                                            max:15
+                                                           step:1
+                                                          label:SPKL(@"MESSAGES_ACTIVITY_REFRESH_INTERVAL_UNIT_PLURAL")
+                                                  singularLabel:SPKL(@"MESSAGES_ACTIVITY_REFRESH_INTERVAL_UNIT_SINGULAR")],
+                               SPKL(@"URSTA_CONFIRM_UNDO_DELAY_HELP")),
+        ], nil),
         SPKTopicSection(SPKL(@"URSTA_CONFIRM_ACTIONS_TITLE"), @[
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"GENERAL_SHARING_CONFIRM_CREATE_GROUP_TITLE") icon:SPKSettingsIcon(@"group") defaultsKey:@"general_confirm_create_group"], SPKL(@"GENERAL_SHARING_CONFIRM_CREATE_GROUP_HELP")),
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"GENERAL_SHARING_CONFIRM_SENDING_POST_TITLE") icon:SPKSettingsIcon(@"messages") defaultsKey:@"general_confirm_send"], SPKL(@"GENERAL_SHARING_CONFIRM_SENDING_POST_HELP")),
