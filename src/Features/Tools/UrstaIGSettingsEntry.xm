@@ -70,20 +70,18 @@ static UIButton *UrstaMakeIGSettingsEntryButton(void) {
         config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
         config.baseBackgroundColor = background;
         config.baseForegroundColor = foreground;
-        config.title = SPKL(@"URSTA_IG_SETTINGS_ENTRY_TITLE");
         config.image = icon;
-        config.imagePadding = 6.0;
-        config.contentInsets = NSDirectionalEdgeInsetsMake(10.0, 16.0, 10.0, 16.0);
+        config.imagePadding = 0.0;
+        config.contentInsets = NSDirectionalEdgeInsetsMake(10.0, 10.0, 10.0, 10.0);
         button.configuration = config;
     } else {
         button.backgroundColor = background;
         button.layer.cornerRadius = 22.0;
         button.tintColor = foreground;
-        [button setTitle:SPKL(@"URSTA_IG_SETTINGS_ENTRY_TITLE") forState:UIControlStateNormal];
         [button setTitleColor:foreground forState:UIControlStateNormal];
         [button setImage:icon forState:UIControlStateNormal];
-        button.contentEdgeInsets = UIEdgeInsetsMake(10.0, 16.0, 10.0, 16.0);
-        button.titleEdgeInsets = UIEdgeInsetsMake(0.0, 6.0, 0.0, 0.0);
+        button.contentEdgeInsets = UIEdgeInsetsMake(10.0, 10.0, 10.0, 10.0);
+        
     }
     button.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
     button.layer.shadowColor = UIColor.blackColor.CGColor;
@@ -96,8 +94,8 @@ static UIButton *UrstaMakeIGSettingsEntryButton(void) {
     // Self constraints once, here: they survive removal from the settings
     // view, so re-adding them on every re-attach would stack duplicates.
     [NSLayoutConstraint activateConstraints:@[
-        [button.heightAnchor constraintGreaterThanOrEqualToConstant:44.0],
-        [button.widthAnchor constraintGreaterThanOrEqualToConstant:104.0],
+        [button.heightAnchor constraintEqualToConstant:44.0],
+        [button.widthAnchor constraintEqualToConstant:44.0],
     ]];
     return button;
 }
@@ -124,7 +122,7 @@ static void UrstaEnsureIGSettingsEntryButton(UIViewController *controller) {
         UILayoutGuide *safeArea = controller.view.safeAreaLayoutGuide;
         [NSLayoutConstraint activateConstraints:@[
             [button.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-16.0],
-            [button.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:-16.0],
+            [button.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:8.0],
         ]];
         SPKLog(@"General", @"[Ursta] Added Ursta button inside Instagram settings (%@)", NSStringFromClass(controller.class));
     }
