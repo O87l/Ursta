@@ -74,6 +74,8 @@ NSString *const kSPKActionProfileCopyUsername = @"profile_copy_username";
 NSString *const kSPKActionProfileCopyName = @"profile_copy_name";
 NSString *const kSPKActionProfileCopyBio = @"profile_copy_bio";
 NSString *const kSPKActionProfileCopyLink = @"profile_copy_link";
+NSString *const kSPKActionProfileDownloadAllStoriesLibrary = @"profile_download_all_stories_library";
+NSString *const kSPKActionProfileDownloadAllStoriesGallery = @"profile_download_all_stories_gallery";
 NSString *const SPKActionButtonConfigurationDidChangeNotification = @"SPKActionButtonConfigurationDidChangeNotification";
 
 static const void *kSPKActionButtonContextAssocKey = &kSPKActionButtonContextAssocKey;
@@ -1696,7 +1698,7 @@ NSArray *SPKActionButtonCarouselChildren(id media) {
     if (!media)
         return @[];
 
-    for (NSString *selectorName in @[ @"items", @"carouselMedia", @"carouselChildren", @"children", @"carousel_media" ]) {
+    for (NSString *selectorName in @[ @"items", @"carouselMedia", @"carouselChildren", @"carouselMediaItems", @"carouselItems", @"childMediaItems", @"children", @"carousel_media" ]) {
         id value = SPKObjectForSelector(media, selectorName);
         if (!value)
             value = SPKKVCObject(media, selectorName);
@@ -1708,8 +1710,8 @@ NSArray *SPKActionButtonCarouselChildren(id media) {
     return @[];
 }
 
-static NSArray<SPKResolvedMediaEntry *> *SPKEntriesFromMedia(id media) {
-    if (!media)
+static NSArray<SPKResolvedMediaEntry *> *SPKEntriesFromMediaDepth(id media, NSInteger depth) {
+    if (!media || depth > 3)
         return @[];
 
     NSMutableArray<SPKResolvedMediaEntry *> *entries = [NSMutableArray array];
@@ -1717,9 +1719,20 @@ static NSArray<SPKResolvedMediaEntry *> *SPKEntriesFromMedia(id media) {
     NSArray *directCollection = SPKArrayFromCollection(media);
     if (directCollection.count > 0) {
         for (id item in directCollection) {
+            // A collection member can itself be a carousel (e.g. a reshared
+            // carousel post inside DM visual items): expand all its slides
+            // instead of resolving only its cover.
+            if (SPKActionButtonCarouselChildren(item).count > 1) {
+                [entries addObjectsFromArray:SPKEntriesFromMediaDepth(item, depth + 1)];
+                continue;
+            }
             SPKResolvedMediaEntry *entry = SPKEntryFromMediaObject(item);
             if (!entry) {
                 id nestedMedia = SPKObjectForSelector(item, @"media") ?: SPKKVCObject(item, @"media");
+                if (nestedMedia && SPKActionButtonCarouselChildren(nestedMedia).count > 1) {
+                    [entries addObjectsFromArray:SPKEntriesFromMediaDepth(nestedMedia, depth + 1)];
+                    continue;
+                }
                 entry = SPKEntryFromMediaObject(nestedMedia);
                 if (entry && !entry.metadataObject) {
                     entry.metadataObject = nestedMedia ?: item;
@@ -1741,6 +1754,10 @@ static NSArray<SPKResolvedMediaEntry *> *SPKEntriesFromMedia(id media) {
 
     if (items.count > 0) {
         for (id item in items) {
+            if (SPKActionButtonCarouselChildren(item).count > 1) {
+                [entries addObjectsFromArray:SPKEntriesFromMediaDepth(item, depth + 1)];
+                continue;
+            }
             id nestedMedia = SPKObjectForSelector(item, @"media") ?: SPKKVCObject(item, @"media");
             SPKResolvedMediaEntry *entry = SPKEntryFromMediaObject(nestedMedia);
             if (!entry)
@@ -1759,6 +1776,13 @@ static NSArray<SPKResolvedMediaEntry *> *SPKEntriesFromMedia(id media) {
                 [entries addObject:entry];
             }
         }
+        if (entries.count == 0) {
+            // Children exist but none resolved a URL: fall back to the parent
+            // (cover) rather than reporting no media at all.
+            SPKResolvedMediaEntry *directEntry = SPKEntryFromMediaObject(media);
+            if (directEntry)
+                return @[ directEntry ];
+        }
     } else {
         SPKResolvedMediaEntry *directEntry = SPKEntryFromMediaObject(media);
         if (directEntry)
@@ -1767,6 +1791,8 @@ static NSArray<SPKResolvedMediaEntry *> *SPKEntriesFromMedia(id media) {
         id nested = SPKObjectForSelector(media, @"media");
         if (!nested)
             nested = SPKKVCObject(media, @"media");
+        if (nested && SPKActionButtonCarouselChildren(nested).count > 1)
+            return SPKEntriesFromMediaDepth(nested, depth + 1);
         SPKResolvedMediaEntry *singleEntry = SPKEntryFromMediaObject(nested);
         if (!singleEntry) {
             singleEntry = SPKEntryFromMediaObject(media);
@@ -1776,6 +1802,10 @@ static NSArray<SPKResolvedMediaEntry *> *SPKEntriesFromMedia(id media) {
     }
 
     return entries;
+}
+
+static NSArray<SPKResolvedMediaEntry *> *SPKEntriesFromMedia(id media) {
+    return SPKEntriesFromMediaDepth(media, 0);
 }
 
 extern "C" BOOL SPKResolveGalleryDownloadForMedia(id media,
@@ -2361,6 +2391,13 @@ static BOOL SPKIsActionVisible(SPKActionButtonContext *context,
     }
     if (context.source == SPKActionButtonSourceProfile && [identifier isEqualToString:kSPKActionProfileCopyInfo]) {
         return media != nil;
+    }
+    if (context.source == SPKActionButtonSourceProfile &&
+        ([identifier isEqualToString:kSPKActionProfileDownloadAllStoriesLibrary] ||
+         [identifier isEqualToString:kSPKActionProfileDownloadAllStoriesGallery])) {
+        // Fetched on tap via reels_media; visible whenever we know whose profile
+        // this is, even if the profile picture itself did not resolve.
+        return SPKProfileUserPK(media).length > 0;
     }
     if (context.source == SPKActionButtonSourceProfile && [identifier isEqualToString:kSPKActionOpenTopicSettings]) {
         return SPKResolvedSettingsTitleForContext(context).length > 0;
@@ -3301,6 +3338,126 @@ static BOOL SPKIsDownloadOrCopyAction(NSString *identifier) {
            [identifier isEqualToString:kSPKActionDownloadAllLinks];
 }
 
+// Profile "Download All Stories": the profile surface only resolves the user
+// (profile picture), so the story list is fetched on tap from
+// feed/reels_media/?reel_ids=<pk> and every item is handed to the download
+// scheduler as one bulk job (same path as carousel Download All).
+static NSURL *SPKBestURLFromVersionDicts(id versions) {
+    if (![versions isKindOfClass:[NSArray class]])
+        return nil;
+    NSDictionary *best = nil;
+    NSInteger bestArea = -1;
+    for (id candidate in (NSArray *)versions) {
+        if (![candidate isKindOfClass:[NSDictionary class]])
+            continue;
+        NSDictionary *dict = (NSDictionary *)candidate;
+        if (![dict[@"url"] isKindOfClass:[NSString class]] || [dict[@"url"] length] == 0)
+            continue;
+        NSInteger area = [dict[@"width"] integerValue] * MAX([dict[@"height"] integerValue], 1);
+        if (area > bestArea) {
+            bestArea = area;
+            best = dict;
+        }
+    }
+    return best ? [NSURL URLWithString:best[@"url"]] : nil;
+}
+
+static BOOL SPKExecuteProfileDownloadAllStoriesAction(NSString *identifier, SPKActionButtonContext *context) {
+    id user = SPKResolveMediaForContext(context);
+    NSString *userPK = SPKProfileUserPK(user);
+    NSRange underscore = [userPK rangeOfString:@"_"];
+    if (underscore.location != NSNotFound)
+        userPK = [userPK substringToIndex:underscore.location];
+    NSString *username = SPKProfileUsername(user);
+    if (userPK.length == 0) {
+        SPKNotify(identifier, SPKL(@"ACTION_BUTTON_PROFILE_NO_STORIES_TEXT"), nil, @"error_filled", SPKNotificationToneError);
+        return YES;
+    }
+    NSString *bulkIdentifier = [identifier isEqualToString:kSPKActionProfileDownloadAllStoriesGallery]
+                                   ? kSPKActionDownloadAllGallery
+                                   : kSPKActionDownloadAllLibrary;
+    UIViewController *presenter = SPKActionContextPresenter(context);
+    UIView *anchorView = SPKActionContextAnchorView(context);
+    NSString *path = [NSString stringWithFormat:@"feed/reels_media/?reel_ids=%@", userPK];
+    [SPKInstagramAPI sendRequestWithMethod:@"GET"
+                                      path:path
+                                      body:nil
+                                completion:^(NSDictionary *response, NSError *error) {
+                                    NSArray *items = nil;
+                                    id reels = response[@"reels"];
+                                    if ([reels isKindOfClass:[NSDictionary class]]) {
+                                        id reel = ((NSDictionary *)reels)[userPK] ?: ((NSDictionary *)reels).allValues.firstObject;
+                                        if ([reel isKindOfClass:[NSDictionary class]])
+                                            items = ((NSDictionary *)reel)[@"items"];
+                                    }
+                                    if (![items isKindOfClass:[NSArray class]] && [response[@"reel"] isKindOfClass:[NSDictionary class]])
+                                        items = ((NSDictionary *)response[@"reel"])[@"items"];
+                                    if (![items isKindOfClass:[NSArray class]])
+                                        items = response[@"items"];
+
+                                    NSMutableArray<SPKDownloadItemRequest *> *downloadItems = [NSMutableArray array];
+                                    NSMutableOrderedSet<NSString *> *seenPKs = [NSMutableOrderedSet orderedSet];
+                                    NSInteger index = 0;
+                                    for (id rawItem in ([items isKindOfClass:[NSArray class]] ? items : @[])) {
+                                        if (![rawItem isKindOfClass:[NSDictionary class]])
+                                            continue;
+                                        NSDictionary *item = (NSDictionary *)rawItem;
+                                        NSString *mediaPK = SPKProfileStringValue(item[@"pk"]) ?: SPKProfileStringValue(item[@"id"]);
+                                        NSRange mediaUnderscore = [mediaPK rangeOfString:@"_"];
+                                        if (mediaUnderscore.location != NSNotFound)
+                                            mediaPK = [mediaPK substringToIndex:mediaUnderscore.location];
+                                        if (mediaPK.length > 0) {
+                                            if ([seenPKs containsObject:mediaPK])
+                                                continue;
+                                            [seenPKs addObject:mediaPK];
+                                        }
+                                        NSURL *videoURL = SPKBestURLFromVersionDicts(item[@"video_versions"]);
+                                        id imageVersions = item[@"image_versions2"];
+                                        NSURL *photoURL = [imageVersions isKindOfClass:[NSDictionary class]]
+                                                              ? SPKBestURLFromVersionDicts(((NSDictionary *)imageVersions)[@"candidates"])
+                                                              : nil;
+                                        BOOL isVideo = videoURL != nil && [item[@"media_type"] integerValue] != 1;
+                                        NSURL *url = isVideo ? videoURL : (photoURL ?: videoURL);
+                                        if (!url)
+                                            continue;
+                                        isVideo = isVideo || url == videoURL;
+                                        NSString *itemUsername = username;
+                                        if ([item[@"user"] isKindOfClass:[NSDictionary class]]) {
+                                            NSString *nested = SPKProfileStringValue(((NSDictionary *)item[@"user"])[@"username"]);
+                                            if (nested.length > 0)
+                                                itemUsername = nested;
+                                        }
+                                        SPKGallerySaveMetadata *meta = SPKGalleryMetadata(SPKActionButtonSourceStories, itemUsername, nil);
+                                        meta.sourceUserPK = userPK;
+                                        meta.sourceMediaPK = mediaPK;
+                                        if (itemUsername.length > 0 && mediaPK.length > 0)
+                                            meta.sourceMediaURLString = [NSString stringWithFormat:@"https://www.instagram.com/stories/%@/%@/", itemUsername, mediaPK];
+                                        NSTimeInterval takenAt = [item[@"taken_at"] doubleValue];
+                                        if (takenAt > 0)
+                                            meta.importPostedDate = [NSDate dateWithTimeIntervalSince1970:takenAt];
+                                        SPKDownloadMediaKind kind = isVideo ? SPKDownloadMediaKindVideo : SPKDownloadMediaKindImage;
+                                        SPKDownloadItemRequest *requestItem = [SPKDownloadItemRequest itemWithRemoteURL:url mediaKind:kind];
+                                        requestItem.preferredFileExtension = SPKExtensionForURL(url, isVideo);
+                                        requestItem.metadata = meta;
+                                        requestItem.index = index++;
+                                        requestItem.linkString = url.absoluteString;
+                                        requestItem.expectedFilenameStem = [[SPKDownloadHelpers preferredFilenameForURL:url mediaKind:kind metadata:meta] stringByDeletingPathExtension];
+                                        [downloadItems addObject:requestItem];
+                                    }
+
+                                    if (downloadItems.count == 0) {
+                                        SPKNotify(identifier, SPKL(@"ACTION_BUTTON_PROFILE_NO_STORIES_TEXT"), nil, @"error_filled", SPKNotificationToneError);
+                                        return;
+                                    }
+                                    [SPKDownloadHelpers performBulkDownloadIdentifier:bulkIdentifier
+                                                                                 items:downloadItems
+                                                                             presenter:presenter
+                                                                            anchorView:anchorView
+                                                                         sourceSurface:SPKDownloadSourceSurfaceStories];
+                                }];
+    return YES;
+}
+
 BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *context, BOOL isDefaultTap) {
     if (identifier.length == 0 || !context)
         return NO;
@@ -3328,6 +3485,11 @@ BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *co
     }
     if (context.source == SPKActionButtonSourceProfile && SPKIsProfileCopyActionIdentifier(identifier)) {
         return SPKExecuteProfileCopyAction(identifier, context);
+    }
+    if (context.source == SPKActionButtonSourceProfile &&
+        ([identifier isEqualToString:kSPKActionProfileDownloadAllStoriesLibrary] ||
+         [identifier isEqualToString:kSPKActionProfileDownloadAllStoriesGallery])) {
+        return SPKExecuteProfileDownloadAllStoriesAction(identifier, context);
     }
     if ([identifier isEqualToString:kSPKActionOpenTopicSettings]) {
         NSString *settingsTitle = SPKResolvedSettingsTitleForContext(context);

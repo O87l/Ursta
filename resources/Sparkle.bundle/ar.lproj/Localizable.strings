@@ -95,6 +95,9 @@
 "ACTION_BUTTON_MEDIA_STATS_FOLLOWING_FORMAT" = "يتابع:%@";
 "ACTION_BUTTON_MESSAGES_SEEN_OFF_FORMAT" = "رسائل المشاهدة معطلة لـ %@";
 "ACTION_BUTTON_MESSAGES_SEEN_ON_FORMAT" = "رسائل المشاهدة مفعلة لـ %@";
+"ACTION_BUTTON_PROFILE_DOWNLOAD_ALL_STORIES_GALLERY_TEXT" = "تحميل كل القصص إلى المعرض";
+"ACTION_BUTTON_PROFILE_DOWNLOAD_ALL_STORIES_PHOTOS_TEXT" = "تحميل كل القصص إلى الصور";
+"ACTION_BUTTON_PROFILE_NO_STORIES_TEXT" = "لا توجد قصص متاحة";
 "ACTION_BUTTON_SOURCE_DOWNLOAD_URL_COPIED_FORMAT" = "تم نسخ %2$@ تنزيل %1$@";
 "ACTION_BUTTON_STORIES_SEEN_OFF_FORMAT" = "مشاهدة القصص معطلة لـ @%@";
 "ACTION_BUTTON_STORIES_SEEN_ON_FORMAT" = "مشاهدة القصص مفعلة لـ @%@";

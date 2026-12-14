@@ -116,7 +116,7 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"stories_action_btn_default_action" : @"none",
         @"stories_audio_toggle" : @(NO),
         @"msgs_action_btn" : @(YES),
-        @"msgs_action_btn_chat_media" : @(NO),
+        @"msgs_action_btn_chat_media" : @(YES),
         @"msgs_action_btn_default_action" : @"none",
         @"profile_action_btn" : @(YES),
         @"profile_action_btn_default_action" : @"none",

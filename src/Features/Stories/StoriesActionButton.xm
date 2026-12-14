@@ -121,39 +121,65 @@ static id SPKStoryMediaObjectFromCandidate(id candidate) {
 
 static id SPKStoryBulkMediaFromOverlay(UIView *overlayView) {
     SPKStoryContext *sharedContext = SPKStoryContextFromOverlay(overlayView);
-    if (sharedContext.allMedia.count > 1)
-        return sharedContext.allMedia;
     id current = SPKStoryMediaFromOverlay(overlayView);
+    NSString *currentUserPK = SPKStoryUserPKFromMediaObject(current);
+    NSString *currentUsername = SPKUsernameFromMediaObject(current);
+
+    // "Download All" must mean all of THIS user's stories. Only trust a list
+    // we can filter to the current user (by PK, else username); an unfilterable
+    // list could contain other users' stories from the tray, so fall back to
+    // the single current story instead of bulk-downloading strangers' media.
+    if (currentUserPK.length == 0 && currentUsername.length == 0)
+        return current;
+
+    NSMutableArray *candidates = [NSMutableArray array];
+    if (sharedContext.allMedia.count > 1)
+        [candidates addObject:sharedContext.allMedia];
     id sectionController = SPKStorySectionControllerFromOverlay(overlayView);
     UIViewController *controller = SPKStoryControllerFromOverlay(overlayView);
     id currentViewModel = SPKObjectForSelector(controller, @"currentViewModel") ?: SPKKVCObject(controller, @"currentViewModel");
-
-    NSString *currentUserPK = SPKStoryUserPKFromMediaObject(current);
-
     for (id candidate in @[ sectionController ?: (id)NSNull.null, currentViewModel ?: (id)NSNull.null, controller ?: (id)NSNull.null ]) {
         if (!candidate || candidate == (id)NSNull.null)
             continue;
         NSArray *items = SPKStoryItemsFromCandidate(candidate);
-        if (items.count <= 1)
-            continue;
+        if (items.count > 1)
+            [candidates addObject:items];
+    }
 
+    for (NSArray *items in candidates) {
         NSMutableArray *resolvedMedia = [NSMutableArray array];
+        NSMutableOrderedSet<NSString *> *seenKeys = [NSMutableOrderedSet orderedSet];
         for (id item in items) {
             id media = SPKStoryMediaObjectFromCandidate(item);
-            if (media) {
-                if (currentUserPK) {
-                    NSString *itemUserPK = SPKStoryUserPKFromMediaObject(media);
-                    if ([itemUserPK isEqualToString:currentUserPK]) {
-                        [resolvedMedia addObject:media];
-                    }
-                } else {
-                    [resolvedMedia addObject:media];
+            if (!media)
+                continue;
+            BOOL sameUser = NO;
+            if (currentUserPK.length > 0) {
+                sameUser = [SPKStoryUserPKFromMediaObject(media) isEqualToString:currentUserPK];
+            } else {
+                NSString *itemUsername = SPKUsernameFromMediaObject(media);
+                sameUser = itemUsername.length > 0 && [itemUsername caseInsensitiveCompare:currentUsername] == NSOrderedSame;
+            }
+            if (!sameUser)
+                continue;
+            // Dedup: the same story can appear twice across viewer lists.
+            NSString *mediaKey = nil;
+            for (NSString *key in @[ @"pk", @"id", @"mediaID", @"mediaId" ]) {
+                id value = SPKObjectForSelector(media, key) ?: SPKKVCObject(media, key);
+                if ([value respondsToSelector:@selector(stringValue)] && [[value stringValue] length] > 0) {
+                    mediaKey = [[value stringValue] componentsSeparatedByString:@"_"].firstObject;
+                    break;
                 }
             }
+            if (!mediaKey)
+                mediaKey = [NSString stringWithFormat:@"%p", media];
+            if ([seenKeys containsObject:mediaKey])
+                continue;
+            [seenKeys addObject:mediaKey];
+            [resolvedMedia addObject:media];
         }
-        if (resolvedMedia.count > 1) {
+        if (resolvedMedia.count > 1)
             return [resolvedMedia copy];
-        }
     }
 
     return current;

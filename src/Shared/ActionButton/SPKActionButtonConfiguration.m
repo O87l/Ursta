@@ -167,6 +167,8 @@ NSArray<NSString *> *SPKActionButtonSupportedActionsForSource(SPKActionButtonSou
             kSPKActionEditSave,
             kSPKActionExpand,
             kSPKActionProfileCopyInfo,
+            kSPKActionProfileDownloadAllStoriesLibrary,
+            kSPKActionProfileDownloadAllStoriesGallery,
             kSPKActionToggleProfileStorySeenUserRule,
             kSPKActionToggleProfileMessagesSeenUserRule,
             kSPKActionOpenTopicSettings
@@ -293,7 +295,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     } else if (source == SPKActionButtonSourceDirect) {
         moreActions = @[ kSPKActionDeletedMessagesLog, kSPKActionToggleDirectAutoSaveThreadRule, kSPKActionOpenTopicSettings ];
     } else if (source == SPKActionButtonSourceProfile) {
-        moreActions = @[ kSPKActionToggleProfileStorySeenUserRule, kSPKActionToggleProfileMessagesSeenUserRule, kSPKActionOpenTopicSettings ];
+        moreActions = @[ kSPKActionProfileDownloadAllStoriesLibrary, kSPKActionProfileDownloadAllStoriesGallery, kSPKActionToggleProfileStorySeenUserRule, kSPKActionToggleProfileMessagesSeenUserRule, kSPKActionOpenTopicSettings ];
     } else if (source == SPKActionButtonSourceInstants) {
         moreActions = @[ kSPKActionToggleInstantsAutoSaveUserRule, kSPKActionOpenTopicSettings ];
     } else {
@@ -402,6 +404,11 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     // a deliberate unassign or disable is recorded and respected from then on.
     if (stored && source == SPKActionButtonSourceInstants) {
         [configuration adoptAction:kSPKActionToggleInstantsAutoSaveUserRule intoSectionWithIdentifier:@"more"];
+    }
+    // Same adoption for profile download-all-stories (added after configs existed).
+    if (stored && source == SPKActionButtonSourceProfile) {
+        [configuration adoptAction:kSPKActionProfileDownloadAllStoriesLibrary intoSectionWithIdentifier:@"more"];
+        [configuration adoptAction:kSPKActionProfileDownloadAllStoriesGallery intoSectionWithIdentifier:@"more"];
     }
 
     [configuration normalize];

@@ -246,6 +246,9 @@ static SPKActionButtonContext *SPKProfileActionContext(SPKProfileHeaderActionBut
                                        __unused NSInteger currentIndex) {
         if ([identifier isEqualToString:kSPKActionProfileCopyInfo])
             return YES;
+        if ([identifier isEqualToString:kSPKActionProfileDownloadAllStoriesLibrary] ||
+            [identifier isEqualToString:kSPKActionProfileDownloadAllStoriesGallery])
+            return YES;
         if ([identifier isEqualToString:kSPKActionOpenTopicSettings])
             return YES;
         return entries.count > 0;

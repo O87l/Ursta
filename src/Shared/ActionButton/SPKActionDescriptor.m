@@ -130,6 +130,12 @@
             [SPKActionDescriptor descriptorWithIdentifier:kSPKActionProfileCopyLink
                                                     title:SPKL(@"ACTION_BUTTON_ACTION_DESCRIPTOR_COPY_PROFILE_URL_TEXT")
                                                  iconName:@"link"],
+            [SPKActionDescriptor descriptorWithIdentifier:kSPKActionProfileDownloadAllStoriesLibrary
+                                                    title:SPKL(@"ACTION_BUTTON_PROFILE_DOWNLOAD_ALL_STORIES_PHOTOS_TEXT")
+                                                 iconName:@"download"],
+            [SPKActionDescriptor descriptorWithIdentifier:kSPKActionProfileDownloadAllStoriesGallery
+                                                    title:SPKL(@"ACTION_BUTTON_PROFILE_DOWNLOAD_ALL_STORIES_GALLERY_TEXT")
+                                                 iconName:@"sparkle_gallery"],
             [SPKActionDescriptor descriptorWithIdentifier:@"more"
                                                     title:SPKL(@"MESSAGES_DELETED_MESSAGES_MORE_TEXT")
                                                  iconName:@"more"],
