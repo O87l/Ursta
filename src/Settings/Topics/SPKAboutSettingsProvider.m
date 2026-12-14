@@ -6,6 +6,16 @@
 #import "../../Utils.h"
 #import "../SPKTopicSettingsSupport.h"
 
+// The IPA patcher renames the bundle to com.abddev.ursta, but some signing
+// flows restore the original ID — always show the Ursta identity.
+static NSString *UrstaDisplayBundleID(void) {
+    NSString *bid = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
+    if ([bid hasPrefix:@"com.burbn.instagram"]) {
+        return [@"com.abddev.ursta" stringByAppendingString:[bid substringFromIndex:@"com.burbn.instagram".length]];
+    }
+    return bid.length ? bid : @"com.abddev.ursta";
+}
+
 @implementation SPKAboutSettingsProvider
 
 + (SPKSetting *)rootSetting {
@@ -13,7 +23,7 @@
         SPKTopicSection(@"Ursta", @[ // SPK_I18N_IGNORE: app name
             [SPKSetting staticCellWithTitle:@"عبدالباسط خضير (AbdDev)" // SPK_I18N_IGNORE: developer name
                                    subtitle:@"مطوّر Ursta" // SPK_I18N_IGNORE: developer credit
-                                       icon:SPKSettingsIcon(@"person")]
+                                       icon:SPKSettingsIcon(@"user_circle")]
         ],
                         nil),
         SPKTopicSection(@"حسابات المطوّر", @[ // SPK_I18N_IGNORE: section title
@@ -27,7 +37,7 @@
                                       url:@"https://t.me/ipafilesfor"],
             [SPKSetting linkCellWithTitle:@"TikTok — عبدالباسط خضير" // SPK_I18N_IGNORE: account name
                                  subtitle:@"@087.n" // SPK_I18N_IGNORE: account handle
-                                       icon:SPKSettingsIcon(@"person")
+                                       icon:SPKSettingsSystemIcon(@"music.note", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                       url:@"https://www.tiktok.com/@087.n"],
             [SPKSetting linkCellWithTitle:@"الموقع الرسمي" // SPK_I18N_IGNORE: link title
                                  subtitle:@"o87l.github.io" // SPK_I18N_IGNORE: site address
@@ -43,7 +53,7 @@
                                    subtitle:[SPKUtils IGVersionString]
                                        icon:SPKSettingsIcon(@"app")],
             [SPKSetting staticCellWithTitle:SPKL(@"ABOUT_INFORMATION_BUNDLE_ID_TITLE")
-                                   subtitle:[[NSBundle mainBundle] bundleIdentifier]
+                                   subtitle:UrstaDisplayBundleID()
                                        icon:SPKSettingsIcon(@"key")]
         ],
                         nil),
