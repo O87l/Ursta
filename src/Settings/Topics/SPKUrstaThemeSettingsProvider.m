@@ -335,12 +335,13 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
     for (NSDictionary *info in UrstaThemePresetInfos()) {
         NSString *identifier = info[@"identifier"];
-        [children addObject:[UICommand commandWithTitle:info[@"title"]
-                                                  image:nil
-                                                 action:^(__kindof UICommand *command) {
-                                                     SPKPreferenceSetObject(identifier, key);
-                                                     SPKUrstaThemeNotify();
-                                                 }]];
+        [children addObject:[UIAction actionWithTitle:info[@"title"]
+                                                image:nil
+                                           identifier:nil
+                                              handler:^(__kindof UIAction *action) {
+                                                  SPKPreferenceSetObject(identifier, key);
+                                                  SPKUrstaThemeNotify();
+                                              }]];
     }
     return [SPKSetting menuCellWithTitle:SPKL(titleKey) subtitle:@"" menu:[UIMenu menuWithTitle:@"" children:children]];
 }
@@ -396,11 +397,11 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
              @[ @"URSTA_THEME_APPEARANCE_DARK", @"dark" ],
          ]) {
         NSString *value = option[1];
-        [children addObject:[UICommand commandWithTitle:SPKL(option[0]) image:nil
-                                                 action:^(__kindof UICommand *command) {
-                                                     SPKPreferenceSetObject(value, @"ursta_theme_keyboard");
-                                                     SPKUrstaThemeNotify();
-                                                 }]];
+        [children addObject:[UIAction actionWithTitle:SPKL(option[0]) image:nil identifier:nil
+                                              handler:^(__kindof UIAction *action) {
+                                                  SPKPreferenceSetObject(value, @"ursta_theme_keyboard");
+                                                  SPKUrstaThemeNotify();
+                                              }]];
     }
     SPKSetting *row = [SPKSetting menuCellWithTitle:SPKL(@"URSTA_THEME_KEYBOARD") subtitle:@""
                                                menu:[UIMenu menuWithTitle:@"" children:children]];
