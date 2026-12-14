@@ -306,6 +306,7 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"ursta_fake_location_preset" : @"baghdad",
         @"ursta_fake_location_latitude" : @"33.3152",
         @"ursta_fake_location_longitude" : @"44.3661",
+        @"ursta_fake_location_show_map_button" : @(YES),
         @"ursta_feature_lab_liquid_glass_nav" : @(NO),
         @"ursta_feature_lab_liquid_glass_home_header" : @(NO),
         @"ursta_feature_lab_floating_tab_bar" : @(NO),

@@ -18,6 +18,9 @@ NSString *const kUrstaFakeLocationEnabledKey = @"ursta_fake_location_enabled";
 NSString *const kUrstaFakeLocationPresetKey = @"ursta_fake_location_preset";
 NSString *const kUrstaFakeLocationLatitudeKey = @"ursta_fake_location_latitude";
 NSString *const kUrstaFakeLocationLongitudeKey = @"ursta_fake_location_longitude";
+NSString *const kUrstaFakeLocationShowMapButtonKey = @"ursta_fake_location_show_map_button";
+NSString *const kUrstaFakeLocationNameKey = @"ursta_fake_location_name";
+NSString *const kUrstaFakeLocationSavedPresetsKey = @"ursta_fake_location_saved_presets";
 NSNotificationName const UrstaFakeLocationDidChangeNotification = @"UrstaFakeLocationDidChangeNotification";
 
 #pragma mark - Presets
@@ -33,9 +36,18 @@ typedef struct {
 // no fixed coordinate.
 static const UrstaFakeLocationPreset kUrstaFakeLocationPresets[] = {
     {"baghdad", "URSTA_FAKE_LOCATION_PRESET_BAGHDAD", 33.3152, 44.3661},
+    {"basra", "URSTA_FAKE_LOCATION_PRESET_BASRA", 30.5085, 47.7804},
+    {"erbil", "URSTA_FAKE_LOCATION_PRESET_ERBIL", 36.1901, 44.0094},
     {"dubai", "URSTA_FAKE_LOCATION_PRESET_DUBAI", 25.2048, 55.2708},
+    {"riyadh", "URSTA_FAKE_LOCATION_PRESET_RIYADH", 24.7136, 46.6753},
+    {"doha", "URSTA_FAKE_LOCATION_PRESET_DOHA", 25.2854, 51.5310},
+    {"cairo", "URSTA_FAKE_LOCATION_PRESET_CAIRO", 30.0444, 31.2357},
+    {"istanbul", "URSTA_FAKE_LOCATION_PRESET_ISTANBUL", 41.0082, 28.9784},
     {"london", "URSTA_FAKE_LOCATION_PRESET_LONDON", 51.5074, -0.1278},
+    {"paris", "URSTA_FAKE_LOCATION_PRESET_PARIS", 48.8566, 2.3522},
     {"new_york", "URSTA_FAKE_LOCATION_PRESET_NEW_YORK", 40.7128, -74.0060},
+    {"los_angeles", "URSTA_FAKE_LOCATION_PRESET_LOS_ANGELES", 34.0522, -118.2437},
+    {"tokyo", "URSTA_FAKE_LOCATION_PRESET_TOKYO", 35.6762, 139.6503},
 };
 static const NSUInteger kUrstaFakeLocationPresetCount =
     sizeof(kUrstaFakeLocationPresets) / sizeof(kUrstaFakeLocationPresets[0]);
@@ -135,6 +147,113 @@ static CLLocation *UrstaFakeLocationCurrentLocation(void) {
                                horizontalAccuracy:5.0
                                  verticalAccuracy:5.0
                                         timestamp:[NSDate date]];
+}
+
+#pragma mark - Settings page API
+
+static void UrstaFakeLocationNotifyChange(void) {
+    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaFakeLocationDidChangeNotification
+                                                        object:nil];
+}
+
+extern "C" NSString *UrstaFakeLocationCurrentName(void) {
+    NSString *presetIdentifier = [SPKUtils getStringPref:kUrstaFakeLocationPresetKey];
+    if ([presetIdentifier isEqualToString:@"custom"]) {
+        NSString *name = [SPKUtils getStringPref:kUrstaFakeLocationNameKey];
+        return name.length > 0 ? name : SPKL(@"URSTA_FAKE_LOCATION_PRESET_CUSTOM");
+    }
+    const UrstaFakeLocationPreset *preset = UrstaFakeLocationPresetForIdentifier(presetIdentifier);
+    if (!preset) {
+        preset = &kUrstaFakeLocationPresets[0];
+    }
+    return SPKL(@(preset->titleKey));
+}
+
+extern "C" NSArray<NSDictionary *> *UrstaFakeLocationPresetCities(void) {
+    NSMutableArray<NSDictionary *> *cities = [NSMutableArray arrayWithCapacity:kUrstaFakeLocationPresetCount];
+    for (NSUInteger i = 0; i < kUrstaFakeLocationPresetCount; i++) {
+        const UrstaFakeLocationPreset *preset = &kUrstaFakeLocationPresets[i];
+        [cities addObject:@{
+            @"identifier" : @(preset->identifier),
+            @"title" : SPKL(@(preset->titleKey)),
+            @"latitude" : @(preset->latitude),
+            @"longitude" : @(preset->longitude),
+        }];
+    }
+    return [cities copy];
+}
+
+extern "C" void UrstaFakeLocationActivatePreset(NSString *identifier) {
+    if (!UrstaFakeLocationPresetForIdentifier(identifier)) {
+        return;
+    }
+    SPKPreferenceSetObject(identifier, kUrstaFakeLocationPresetKey);
+    UrstaFakeLocationNotifyChange();
+}
+
+extern "C" void UrstaFakeLocationSetCustomCoordinate(NSString *name,
+                                                     CLLocationCoordinate2D coordinate) {
+    if (!CLLocationCoordinate2DIsValid(coordinate)) {
+        return;
+    }
+    SPKPreferenceSetObject(@"custom", kUrstaFakeLocationPresetKey);
+    SPKPreferenceSetObject([NSString stringWithFormat:@"%.6f", coordinate.latitude],
+                           kUrstaFakeLocationLatitudeKey);
+    SPKPreferenceSetObject([NSString stringWithFormat:@"%.6f", coordinate.longitude],
+                           kUrstaFakeLocationLongitudeKey);
+    SPKPreferenceSetObject(name ?: @"", kUrstaFakeLocationNameKey);
+    UrstaFakeLocationNotifyChange();
+}
+
+extern "C" NSArray<NSDictionary *> *UrstaFakeLocationSavedPresets(void) {
+    id stored = SPKPreferenceObjectForKey(kUrstaFakeLocationSavedPresetsKey);
+    if (![stored isKindOfClass:[NSArray class]]) {
+        return @[];
+    }
+    NSMutableArray<NSDictionary *> *valid = [NSMutableArray array];
+    for (id entry in (NSArray *)stored) {
+        if ([entry isKindOfClass:[NSDictionary class]] &&
+            [entry[@"name"] isKindOfClass:[NSString class]] &&
+            [entry[@"latitude"] isKindOfClass:[NSNumber class]] &&
+            [entry[@"longitude"] isKindOfClass:[NSNumber class]]) {
+            [valid addObject:entry];
+        }
+    }
+    return [valid copy];
+}
+
+extern "C" void UrstaFakeLocationAddSavedPreset(NSString *name,
+                                                CLLocationCoordinate2D coordinate) {
+    if (!CLLocationCoordinate2DIsValid(coordinate)) {
+        return;
+    }
+    NSMutableArray<NSDictionary *> *presets = [UrstaFakeLocationSavedPresets() mutableCopy];
+    [presets addObject:@{
+        @"name" : name.length > 0 ? name : SPKL(@"URSTA_FAKE_LOCATION_PRESET_CUSTOM"),
+        @"latitude" : @(coordinate.latitude),
+        @"longitude" : @(coordinate.longitude),
+    }];
+    SPKPreferenceSetObject([presets copy], kUrstaFakeLocationSavedPresetsKey);
+}
+
+extern "C" void UrstaFakeLocationRemoveSavedPresetAtIndex(NSUInteger index) {
+    NSMutableArray<NSDictionary *> *presets = [UrstaFakeLocationSavedPresets() mutableCopy];
+    if (index >= presets.count) {
+        return;
+    }
+    [presets removeObjectAtIndex:index];
+    SPKPreferenceSetObject([presets copy], kUrstaFakeLocationSavedPresetsKey);
+}
+
+extern "C" void UrstaFakeLocationActivateSavedPresetAtIndex(NSUInteger index) {
+    NSArray<NSDictionary *> *presets = UrstaFakeLocationSavedPresets();
+    if (index >= presets.count) {
+        return;
+    }
+    NSDictionary *entry = presets[index];
+    UrstaFakeLocationSetCustomCoordinate(entry[@"name"],
+                                         CLLocationCoordinate2DMake([entry[@"latitude"] doubleValue],
+                                                                    [entry[@"longitude"] doubleValue]));
 }
 
 #pragma mark - Manager tracking / delegate delivery
