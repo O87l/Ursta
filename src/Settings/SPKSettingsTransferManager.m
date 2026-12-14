@@ -2,6 +2,7 @@
 #import "SPKStrings.h"
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <math.h>
 #import <compression.h>
 
 #import "../App/SPKCore.h"
@@ -31,6 +32,7 @@ typedef NS_ENUM(NSInteger, SPKTransferAccountScope) {
 @property (nonatomic, assign) BOOL pendingImportDeletedMessages;
 @property (nonatomic, assign) BOOL pendingImportProfileAnalyzer;
 @property (nonatomic, assign) BOOL isImportMode;
+@property (nonatomic, assign) BOOL pendingJSONImport;
 - (void)exportFromController:(UIViewController *)controller includeSettings:(BOOL)includeSettings includeGallery:(BOOL)includeGallery includeDeletedMessages:(BOOL)includeDeletedMessages includeProfileAnalyzer:(BOOL)includeProfileAnalyzer settingsScope:(SPKTransferAccountScope)settingsScope;
 @end
 
@@ -265,6 +267,159 @@ static NSDictionary *SPKPreferencesSnapshotForScope(SPKTransferAccountScope scop
             snapshot[key] = value;
     }
     return snapshot;
+}
+
+#pragma mark - Settings JSON backup
+
+// Single-file, settings-only backup. The preferences payload is exactly the
+// all-accounts verbatim snapshot the zip bundle stores as a plist, encoded as
+// JSON. Plist-only value types (NSData/NSDate/NSURL/NSSet) travel as tagged
+// objects ({"__ursta_json_type__": "data", "value": "<base64>"}) so nothing
+// is silently dropped or stringified.
+static NSString *const kSPKSettingsJSONFormat = @"ursta-settings";
+static const NSInteger kSPKSettingsJSONVersion = 1;
+static const NSUInteger kSPKSettingsJSONMaxFileBytes = 10 * 1024 * 1024;
+static const NSUInteger kSPKSettingsJSONMaxKeys = 5000;
+static const NSUInteger kSPKSettingsJSONMaxDepth = 8;
+
+static id SPKJSONEncodableValue(id value) {
+    if ([value isKindOfClass:[NSString class]] || [value isKindOfClass:[NSNumber class]])
+        return value;
+    if ([value isKindOfClass:[NSData class]])
+        return @{@"__ursta_json_type__" : @"data", @"value" : [(NSData *)value base64EncodedStringWithOptions:0]};
+    if ([value isKindOfClass:[NSDate class]])
+        return @{@"__ursta_json_type__" : @"date", @"value" : @([(NSDate *)value timeIntervalSince1970])};
+    if ([value isKindOfClass:[NSURL class]])
+        return @{@"__ursta_json_type__" : @"url", @"value" : [(NSURL *)value absoluteString] ?: @""};
+    if ([value isKindOfClass:[NSSet class]])
+        return @{@"__ursta_json_type__" : @"set", @"value" : SPKJSONEncodableValue([(NSSet *)value allObjects])};
+    if ([value isKindOfClass:[NSArray class]]) {
+        NSMutableArray *encoded = [NSMutableArray arrayWithCapacity:[(NSArray *)value count]];
+        for (id element in (NSArray *)value) {
+            id encodedElement = SPKJSONEncodableValue(element);
+            if (encodedElement)
+                [encoded addObject:encodedElement];
+        }
+        return encoded;
+    }
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSMutableDictionary *encoded = [NSMutableDictionary dictionary];
+        for (id key in (NSDictionary *)value) {
+            if (![key isKindOfClass:[NSString class]])
+                continue;
+            id encodedValue = SPKJSONEncodableValue(((NSDictionary *)value)[key]);
+            if (encodedValue)
+                encoded[key] = encodedValue;
+        }
+        return encoded;
+    }
+    return nil;
+}
+
+// Decodes one JSON value back to a plist-safe object. Returns nil and sets
+// *valid to NO on anything unexpected (wrong type, non-finite number,
+// oversized string/data, nesting too deep). NSNull decodes to NSNull, which
+// the importer treats as "remove this key".
+static id SPKJSONDecodedValue(id value, NSUInteger depth, BOOL *valid) {
+    if (depth > kSPKSettingsJSONMaxDepth) {
+        *valid = NO;
+        return nil;
+    }
+    if ([value isKindOfClass:[NSNull class]])
+        return value;
+    if ([value isKindOfClass:[NSString class]]) {
+        if ([(NSString *)value length] > 1000000) {
+            *valid = NO;
+            return nil;
+        }
+        return value;
+    }
+    if ([value isKindOfClass:[NSNumber class]]) {
+        if (!isfinite([(NSNumber *)value doubleValue])) {
+            *valid = NO;
+            return nil;
+        }
+        return value;
+    }
+    if ([value isKindOfClass:[NSArray class]]) {
+        if ([(NSArray *)value count] > 10000) {
+            *valid = NO;
+            return nil;
+        }
+        NSMutableArray *decoded = [NSMutableArray arrayWithCapacity:[(NSArray *)value count]];
+        for (id element in (NSArray *)value) {
+            id decodedElement = SPKJSONDecodedValue(element, depth + 1, valid);
+            if (!*valid)
+                return nil;
+            [decoded addObject:decodedElement];
+        }
+        return decoded;
+    }
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *dict = (NSDictionary *)value;
+        NSString *tag = [dict[@"__ursta_json_type__"] isKindOfClass:[NSString class]] ? dict[@"__ursta_json_type__"] : nil;
+        if (tag) {
+            id payload = dict[@"value"];
+            if ([tag isEqualToString:@"data"] && [payload isKindOfClass:[NSString class]]) {
+                NSData *data = [[NSData alloc] initWithBase64EncodedString:payload options:0];
+                if (!data || data.length > 5 * 1024 * 1024) {
+                    *valid = NO;
+                    return nil;
+                }
+                return data;
+            }
+            if ([tag isEqualToString:@"date"] && [payload isKindOfClass:[NSNumber class]] && isfinite([payload doubleValue]))
+                return [NSDate dateWithTimeIntervalSince1970:[payload doubleValue]];
+            if ([tag isEqualToString:@"url"] && [payload isKindOfClass:[NSString class]]) {
+                NSURL *url = [NSURL URLWithString:payload];
+                if (!url) {
+                    *valid = NO;
+                    return nil;
+                }
+                return url;
+            }
+            if ([tag isEqualToString:@"set"] && [payload isKindOfClass:[NSArray class]]) {
+                id decoded = SPKJSONDecodedValue(payload, depth + 1, valid);
+                return *valid ? [NSSet setWithArray:decoded] : nil;
+            }
+            *valid = NO;
+            return nil;
+        }
+        if (dict.count > 10000) {
+            *valid = NO;
+            return nil;
+        }
+        NSMutableDictionary *decoded = [NSMutableDictionary dictionary];
+        for (id key in dict) {
+            if (![key isKindOfClass:[NSString class]]) {
+                *valid = NO;
+                return nil;
+            }
+            id decodedValue = SPKJSONDecodedValue(dict[key], depth + 1, valid);
+            if (!*valid)
+                return nil;
+            decoded[key] = decodedValue;
+        }
+        return decoded;
+    }
+    *valid = NO;
+    return nil;
+}
+
+// Import allowlist: only keys this build itself would export (base keys, the
+// known surface prefixes, or a per-account override of one of those) may be
+// written, so a crafted file cannot plant arbitrary Instagram defaults.
+// Transient excluded keys and the settings passcode (never exported) are
+// rejected here too.
+static BOOL SPKJSONBackupKeyIsAllowed(NSString *key, NSSet<NSString *> *exportedKeys) {
+    if (key.length == 0 || [SPKTransferExcludedKeys() containsObject:key])
+        return NO;
+    if ([exportedKeys containsObject:key] || SPKIsSPKPreferenceKey(key))
+        return YES;
+    NSString *pk = nil, *baseKey = nil;
+    if (SPKParsePerAccountKey(key, &pk, &baseKey) && ![SPKTransferExcludedKeys() containsObject:baseKey])
+        return [exportedKeys containsObject:baseKey] || SPKIsSPKPreferenceKey(baseKey);
+    return NO;
 }
 
 static UIViewController *SPKDocumentPickerPresenter(UIViewController *preferredController) {
@@ -1139,7 +1294,184 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     });
 }
 
+- (void)exportSettingsJSONFromController:(UIViewController *)controller {
+    self.presentingController = controller;
+    dispatch_async(SPKTransferWorkQueue(), ^{
+        NSDictionary *snapshot = SPKPreferencesSnapshotForScope(SPKTransferAccountScopeAllAccounts, nil);
+        NSMutableDictionary *preferences = [NSMutableDictionary dictionary];
+        for (NSString *key in snapshot) {
+            id encoded = SPKJSONEncodableValue(snapshot[key]);
+            if (encoded)
+                preferences[key] = encoded;
+        }
+        NSISO8601DateFormatter *isoFormatter = [[NSISO8601DateFormatter alloc] init];
+        NSDictionary *payload = @{
+            @"format" : kSPKSettingsJSONFormat,
+            @"version" : @(kSPKSettingsJSONVersion),
+            @"app" : @"Ursta", // SPK_I18N_IGNORE: app name
+            @"exported_at" : [isoFormatter stringFromDate:[NSDate date]] ?: @"",
+            @"preferences" : preferences,
+        };
+        NSError *jsonError = nil;
+        NSData *data = [NSJSONSerialization dataWithJSONObject:payload
+                                                       options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys
+                                                         error:&jsonError];
+        NSDateFormatter *nameFormatter = [[NSDateFormatter alloc] init];
+        nameFormatter.dateFormat = @"yyyy-MM-dd";
+        nameFormatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        NSString *fileName = [NSString stringWithFormat:@"Ursta-Settings-%@.json", [nameFormatter stringFromDate:[NSDate date]]];
+        NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:fileName];
+        BOOL written = data && [data writeToFile:path atomically:YES];
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!written) {
+                SPKLog(@"Transfer", @"Settings JSON export failed: %@", jsonError.localizedDescription ?: @"write failed");
+                [SPKIGAlertPresenter presentAlertFromViewController:topMostController()
+                                                              title:SPKL(@"EXPORT_NOTIFICATION_FAILED")
+                                                            message:SPKL(@"URSTA_SETTINGS_JSON_EXPORT_FAILED_MESSAGE")
+                                                            actions:@[
+                                                                [SPKIGAlertAction actionWithTitle:SPKL(@"ALERT_ACTION_OK")
+                                                                                            style:SPKIGAlertActionStyleCancel
+                                                                                          handler:nil]
+                                                            ]];
+                return;
+            }
+            NSURL *fileURL = [NSURL fileURLWithPath:path isDirectory:NO];
+            UIActivityViewController *shareVC = [[UIActivityViewController alloc] initWithActivityItems:@[ fileURL ] applicationActivities:nil];
+            UIViewController *presenter = SPKDocumentPickerPresenter(controller);
+            if (shareVC.popoverPresentationController) {
+                shareVC.popoverPresentationController.sourceView = presenter.view;
+                shareVC.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(presenter.view.bounds), CGRectGetMidY(presenter.view.bounds), 1.0, 1.0);
+            }
+            [presenter presentViewController:shareVC animated:YES completion:nil];
+        });
+    });
+}
+
+- (void)importSettingsJSONFromController:(UIViewController *)controller {
+    self.presentingController = controller;
+    self.pendingJSONImport = YES;
+    self.isImportMode = YES;
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeJSON ] asCopy:YES];
+    picker.delegate = self;
+    self.activeDocumentPicker = picker;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *presenter = SPKDocumentPickerPresenter(controller);
+        if (!presenter || !presenter.view.window) {
+            SPKNotify(kSPKNotificationSettingsImport, SPKL(@"SETTINGS_TRANSFER_IMPORT_FAILED_TOAST"), SPKL(@"SETTINGS_TRANSFER_FILES_PICKER_UNAVAILABLE_TOAST"), @"error_filled", SPKNotificationToneForIconResource(@"error_filled"));
+            self.activeDocumentPicker = nil;
+            self.pendingJSONImport = NO;
+            self.isImportMode = NO;
+            return;
+        }
+        [presenter presentViewController:picker animated:YES completion:nil];
+    });
+}
+
+- (void)presentSettingsJSONImportError {
+    [SPKIGAlertPresenter presentAlertFromViewController:topMostController()
+                                                  title:SPKL(@"IMPORT_NOTIFICATION_FAILED")
+                                                message:SPKL(@"URSTA_SETTINGS_JSON_INVALID_MESSAGE")
+                                                actions:@[
+                                                    [SPKIGAlertAction actionWithTitle:SPKL(@"ALERT_ACTION_OK")
+                                                                                style:SPKIGAlertActionStyleCancel
+                                                                              handler:nil]
+                                                ]];
+}
+
+// Validates a picked settings JSON file end-to-end (size, JSON shape, format
+// marker, version, key allowlist, value types) before anything is written,
+// then confirms with the user and applies it as a full settings restore —
+// the same replace-everything semantics as the zip bundle's all-accounts
+// import.
+- (void)handlePickedSettingsJSONAtURL:(NSURL *)url {
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    dispatch_async(SPKTransferWorkQueue(), ^{
+        NSData *data = nil;
+        NSDictionary *preferences = nil;
+        NSString *exportedAt = nil;
+        BOOL valid = NO;
+        NSNumber *fileSize = nil;
+        [url getResourceValue:&fileSize forKey:NSURLFileSizeKey error:nil];
+        if (!fileSize || fileSize.unsignedLongLongValue <= kSPKSettingsJSONMaxFileBytes)
+            data = [NSData dataWithContentsOfURL:url];
+        if (data.length > 0 && data.length <= kSPKSettingsJSONMaxFileBytes) {
+            id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if ([parsed isKindOfClass:[NSDictionary class]]) {
+                NSDictionary *payload = (NSDictionary *)parsed;
+                NSNumber *version = [payload[@"version"] isKindOfClass:[NSNumber class]] ? payload[@"version"] : nil;
+                NSDictionary *rawPreferences = [payload[@"preferences"] isKindOfClass:[NSDictionary class]] ? payload[@"preferences"] : nil;
+                exportedAt = [payload[@"exported_at"] isKindOfClass:[NSString class]] ? payload[@"exported_at"] : nil;
+                if ([payload[@"format"] isEqual:kSPKSettingsJSONFormat] &&
+                    version && version.integerValue >= 1 && version.integerValue <= kSPKSettingsJSONVersion &&
+                    rawPreferences.count > 0 && rawPreferences.count <= kSPKSettingsJSONMaxKeys) {
+                    NSSet<NSString *> *exportedKeys = SPKExportedPreferenceKeysForScope(SPKTransferAccountScopeAllAccounts, nil);
+                    NSMutableDictionary *decoded = [NSMutableDictionary dictionary];
+                    valid = YES;
+                    for (id key in rawPreferences) {
+                        if (![key isKindOfClass:[NSString class]] || !SPKJSONBackupKeyIsAllowed(key, exportedKeys)) {
+                            valid = NO;
+                            break;
+                        }
+                        BOOL valueValid = YES;
+                        id value = SPKJSONDecodedValue(rawPreferences[key], 0, &valueValid);
+                        if (!valueValid) {
+                            valid = NO;
+                            break;
+                        }
+                        decoded[key] = value;
+                    }
+                    if (valid)
+                        preferences = decoded;
+                }
+            }
+        }
+        if (scoped)
+            [url stopAccessingSecurityScopedResource];
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!valid || preferences.count == 0) {
+                [self presentSettingsJSONImportError];
+                return;
+            }
+            NSMutableString *message = [NSMutableString stringWithFormat:SPKL(@"URSTA_SETTINGS_JSON_CONFIRM_MESSAGE_FORMAT"), (unsigned long)preferences.count];
+            if (exportedAt.length > 0)
+                [message appendFormat:@"\n%@", [NSString stringWithFormat:SPKL(@"URSTA_SETTINGS_JSON_EXPORTED_AT_FORMAT"), exportedAt]];
+            [SPKIGAlertPresenter presentAlertFromViewController:topMostController()
+                                                          title:SPKL(@"URSTA_SETTINGS_JSON_CONFIRM_TITLE")
+                                                        message:message
+                                                        actions:@[
+                                                            [SPKIGAlertAction actionWithTitle:SPKL(@"ALERT_ACTION_CANCEL")
+                                                                                        style:SPKIGAlertActionStyleCancel
+                                                                                      handler:nil],
+                                                            [SPKIGAlertAction actionWithTitle:SPKL(@"URSTA_SETTINGS_JSON_CONFIRM_ACTION")
+                                                                                        style:SPKIGAlertActionStyleDestructive
+                                                                                      handler:^{
+                                                                                          NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+                                                                                          for (NSString *key in SPKExportedPreferenceKeysForScope(SPKTransferAccountScopeAllAccounts, nil)) {
+                                                                                              [defaults removeObjectForKey:key];
+                                                                                          }
+                                                                                          [preferences enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
+                                                                                              if ([value isKindOfClass:[NSNull class]])
+                                                                                                  return;
+                                                                                              NSString *pk = nil, *baseKey = nil;
+                                                                                              NSString *availabilityKey = SPKParsePerAccountKey(key, &pk, &baseKey) ? baseKey : key;
+                                                                                              if (!SPKPrefIsAvailable(availabilityKey))
+                                                                                                  return;
+                                                                                              [defaults setObject:value forKey:key];
+                                                                                          }];
+                                                                                          [defaults synchronize];
+                                                                                          [SPKAppIconCatalog applyStoredIconIfNeeded];
+                                                                                          SPKNotify(kSPKNotificationSettingsImport, SPKL(@"SETTINGS_TRANSFER_IMPORT_COMPLETE_TOAST"), SPKL(@"URSTA_SETTINGS_JSON_IMPORTED_TOAST"), @"circle_check_filled", SPKNotificationToneForIconResource(@"circle_check_filled"));
+                                                                                          [SPKUtils showRestartConfirmation];
+                                                                                      }],
+                                                        ]];
+        });
+    });
+}
+
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    self.pendingJSONImport = NO;
     self.pendingImportSettings = NO;
     self.pendingImportGallery = NO;
     self.pendingImportDeletedMessages = NO;
@@ -1155,6 +1487,13 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     self.activeDocumentPicker = nil;
     if (!url)
         return;
+
+    if (self.pendingJSONImport) {
+        self.pendingJSONImport = NO;
+        self.isImportMode = NO;
+        [self handlePickedSettingsJSONAtURL:url];
+        return;
+    }
 
     if (!self.isImportMode) {
         SPKNotify(kSPKNotificationSettingsExport, SPKL(@"SETTINGS_TRANSFER_EXPORT_COMPLETE_TOAST"), SPKL(@"SETTINGS_TRANSFER_BACKUP_SAVED_TOAST"), @"circle_check_filled", SPKNotificationToneForIconResource(@"circle_check_filled"));

@@ -135,6 +135,16 @@
 
 @end
 
+// Topmost presenter for actions that present UI (share sheet / document
+// picker / alerts) from a button row, which has no view controller of its own.
+static UIViewController *SPKDataSettingsPresenter(void) {
+    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
+    UIViewController *presenter = scene.windows.firstObject.rootViewController;
+    while (presenter.presentedViewController)
+        presenter = presenter.presentedViewController;
+    return presenter;
+}
+
 #pragma mark - Provider
 
 @implementation SPKDataSettingsProvider
@@ -174,7 +184,23 @@
                                                                    icon:SPKSettingsIcon(@"arrow_down")
                                                          viewController:[[SPKSettingsTransferSelectionViewController alloc] initWithImportMode:YES]],
                                     [SPKUtils SPKColor_InstagramPrimaryText]),
-                               SPKL(@"DATA_BACKUP_TRANSFER_IMPORT_HELP"))
+                               SPKL(@"DATA_BACKUP_TRANSFER_IMPORT_HELP")),
+            SPKSettingWithHelp(SPKSettingApplyIconTint([SPKSetting buttonCellWithTitle:SPKL(@"URSTA_SETTINGS_JSON_EXPORT_TITLE")
+                                                                               subtitle:@""
+                                                                                   icon:SPKSettingsIcon(@"share")
+                                                                                 action:^{
+                                                                                     [[SPKSettingsTransferManager sharedManager] exportSettingsJSONFromController:SPKDataSettingsPresenter()];
+                                                                                 }],
+                                    [SPKUtils SPKColor_InstagramPrimaryText]),
+                               SPKL(@"URSTA_SETTINGS_JSON_EXPORT_HELP")),
+            SPKSettingWithHelp(SPKSettingApplyIconTint([SPKSetting buttonCellWithTitle:SPKL(@"URSTA_SETTINGS_JSON_IMPORT_TITLE")
+                                                                               subtitle:@""
+                                                                                   icon:SPKSettingsIcon(@"download")
+                                                                                 action:^{
+                                                                                     [[SPKSettingsTransferManager sharedManager] importSettingsJSONFromController:SPKDataSettingsPresenter()];
+                                                                                 }],
+                                    [SPKUtils SPKColor_InstagramPrimaryText]),
+                               SPKL(@"URSTA_SETTINGS_JSON_IMPORT_HELP"))
         ],
                         nil),
         SPKTopicSection(SPKL(@"ALERT_ACTION_RESET"), @[

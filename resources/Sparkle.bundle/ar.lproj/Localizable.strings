@@ -2131,6 +2131,9 @@
 "UI_NOTIFICATION_PILL_VIEW_TAP_RETRY_TEXT" = "اضغط للمحاولة مرة أخرى";
 "UI_PAGED_SHEET_GET_STARTED_TEXT" = "البدء";
 "URSTA_CONFIRM_ACTIONS_TITLE" = "تأكيد الإجراءات";
+"URSTA_DECLUTTER_HELP" = "كل خيارات الإخفاء من باقي صفحات الإعدادات مجمّعة هنا حسب المكان. تغيير أي خيار هنا هو نفسه تغييره من صفحته الأصلية.";
+"URSTA_DECLUTTER_SUBTITLE" = "كل مفاتيح الإخفاء في مكان واحد";
+"URSTA_DECLUTTER_TITLE" = "تنظيف الواجهة";
 "URSTA_FEATURE_LAB_ABOUT_HELP" = "يعرض Ursta فقط بوابات تجارب إنستغرام المؤكدة أصلاً في كوده. لا يوجد مفتاح عام للميزات المخفية يمكن إظهاره، لذا تظهر عناصر جديدة فقط بعد تأكيد البوابة على جهاز حقيقي.";
 "URSTA_FEATURE_LAB_ABOUT_SUBTITLE" = "تُعرض فقط بوابات التجارب المؤكدة";
 "URSTA_FEATURE_LAB_ABOUT_TITLE" = "حول مختبر الميزات";
@@ -2313,6 +2316,17 @@
 "URSTA_ROOT_PROFILES_DEFAULT" = "الافتراضي";
 "URSTA_ROOT_PROFILES_TITLE" = "ملفات الإعدادات";
 "URSTA_SECURITY_PRIVACY_TITLE" = "الأمان والخصوصية";
+"URSTA_SETTINGS_JSON_CONFIRM_ACTION" = "استيراد";
+"URSTA_SETTINGS_JSON_CONFIRM_MESSAGE_FORMAT" = "هذا الملف فيه %lu إعداد. الاستيراد يستبدل كل إعدادات Ursta الحالية، وما يقدر يتراجع عنه.";
+"URSTA_SETTINGS_JSON_CONFIRM_TITLE" = "استيراد الإعدادات؟";
+"URSTA_SETTINGS_JSON_EXPORTED_AT_FORMAT" = "تاريخ التصدير: %@";
+"URSTA_SETTINGS_JSON_EXPORT_FAILED_MESSAGE" = "ما قدرنا نجهّز ملف الإعدادات. جرّب مرة ثانية.";
+"URSTA_SETTINGS_JSON_EXPORT_HELP" = "يحفظ كل إعدادات Ursta في ملف JSON واحد تقدر تشاركه أو تخزّنه.";
+"URSTA_SETTINGS_JSON_EXPORT_TITLE" = "تصدير الإعدادات (JSON)";
+"URSTA_SETTINGS_JSON_IMPORTED_TOAST" = "تم استيراد الإعدادات";
+"URSTA_SETTINGS_JSON_IMPORT_HELP" = "يسترجع إعدادات Ursta من ملف JSON صدّرته سابقاً. يستبدل إعداداتك الحالية.";
+"URSTA_SETTINGS_JSON_IMPORT_TITLE" = "استيراد الإعدادات (JSON)";
+"URSTA_SETTINGS_JSON_INVALID_MESSAGE" = "هذا الملف مو نسخة إعدادات JSON صالحة من Ursta، فما تغيّر شي.";
 "URSTA_STORIES_ARCHIVE_BROWSE_HELP" = "تصفح القصص المؤرشفة ومشاهديها المحفوظين. تظهر هنا أيضاً قصصك المحفوظة في المعرض.";
 "URSTA_STORIES_ARCHIVE_CLEAR_ALL_ACTION" = "مسح الأرشيف";
 "URSTA_STORIES_ARCHIVE_CLEAR_ALL_MESSAGE" = "يزيل كل قصة مؤرشفة ومشاهديها المحفوظين لهذا الحساب. لا تُحذف وسائط المعرض. لا يمكن التراجع.";

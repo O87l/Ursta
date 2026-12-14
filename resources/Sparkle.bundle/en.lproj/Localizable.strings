@@ -2131,6 +2131,9 @@
 "UI_NOTIFICATION_PILL_VIEW_TAP_RETRY_TEXT" = "Tap to retry";
 "UI_PAGED_SHEET_GET_STARTED_TEXT" = "Get Started";
 "URSTA_CONFIRM_ACTIONS_TITLE" = "Confirm Actions";
+"URSTA_DECLUTTER_HELP" = "Every hide option from the other settings pages, gathered here by area. Changing one here is the same as changing it on its original page.";
+"URSTA_DECLUTTER_SUBTITLE" = "All hide switches in one place";
+"URSTA_DECLUTTER_TITLE" = "Declutter";
 "URSTA_FEATURE_LAB_ABOUT_HELP" = "Ursta only lists Instagram experiment gates that are already verified in its code. There is no general hidden-flag switch to expose, so new entries appear only after a gate is confirmed on a real device.";
 "URSTA_FEATURE_LAB_ABOUT_SUBTITLE" = "Only verified experiment gates are listed";
 "URSTA_FEATURE_LAB_ABOUT_TITLE" = "About Feature Lab";
@@ -2313,6 +2316,17 @@
 "URSTA_ROOT_PROFILES_DEFAULT" = "Default";
 "URSTA_ROOT_PROFILES_TITLE" = "Settings Profiles";
 "URSTA_SECURITY_PRIVACY_TITLE" = "Security & Privacy";
+"URSTA_SETTINGS_JSON_CONFIRM_ACTION" = "Import";
+"URSTA_SETTINGS_JSON_CONFIRM_MESSAGE_FORMAT" = "This file contains %lu settings. Importing replaces all of your current Ursta settings and cannot be undone.";
+"URSTA_SETTINGS_JSON_CONFIRM_TITLE" = "Import Settings?";
+"URSTA_SETTINGS_JSON_EXPORTED_AT_FORMAT" = "Exported: %@";
+"URSTA_SETTINGS_JSON_EXPORT_FAILED_MESSAGE" = "The settings file could not be created. Please try again.";
+"URSTA_SETTINGS_JSON_EXPORT_HELP" = "Saves all of your Ursta settings to a single JSON file you can share or store.";
+"URSTA_SETTINGS_JSON_EXPORT_TITLE" = "Export Settings (JSON)";
+"URSTA_SETTINGS_JSON_IMPORTED_TOAST" = "Settings imported";
+"URSTA_SETTINGS_JSON_IMPORT_HELP" = "Restores your Ursta settings from a JSON file you exported earlier. This replaces your current settings.";
+"URSTA_SETTINGS_JSON_IMPORT_TITLE" = "Import Settings (JSON)";
+"URSTA_SETTINGS_JSON_INVALID_MESSAGE" = "This file is not a valid Ursta settings JSON backup, so nothing was changed.";
 "URSTA_STORIES_ARCHIVE_BROWSE_HELP" = "Browse archived stories and their saved viewers. Own stories already saved in the Gallery appear here too.";
 "URSTA_STORIES_ARCHIVE_CLEAR_ALL_ACTION" = "Clear Archive";
 "URSTA_STORIES_ARCHIVE_CLEAR_ALL_MESSAGE" = "Removes every archived story and its saved viewers for this account. Gallery media is not deleted. This cannot be undone.";

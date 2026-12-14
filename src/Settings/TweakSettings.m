@@ -8,6 +8,7 @@
 #import "SPKTopicSettingsSupport.h"
 #import "Topics/SPKAboutSettingsProvider.h"
 #import "Topics/SPKDataSettingsProvider.h"
+#import "Topics/SPKDeclutterSettingsProvider.h"
 #import "Topics/SPKDownloadsSettingsProvider.h"
 #import "Topics/SPKFeedSettingsProvider.h"
 #import "Topics/SPKGallerySettingsProvider.h"
@@ -107,7 +108,8 @@ static SPKSetting *SPKUrstaRootRetitle(SPKSetting *setting, NSString *title) {
                 SPKUrstaRootBadge(SPKUrstaRootRetitle([SPKDownloadsSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_MEDIA_SAVING_TITLE"))),
                 SPKUrstaRootBadge([SPKGallerySettingsProvider rootSetting]),
                 [SPKUrstaFakeLocationSettingsProvider rootSetting],
-                SPKUrstaRootBadge([SPKUrstaFeatureLabSettingsProvider rootSetting])
+                SPKUrstaRootBadge([SPKUrstaFeatureLabSettingsProvider rootSetting]),
+                SPKUrstaRootBadge([SPKDeclutterSettingsProvider rootSetting])
             ]
         },
         @{

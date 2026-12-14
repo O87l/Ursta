@@ -10,6 +10,15 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)importFromController:(UIViewController *)controller includeSettings:(BOOL)includeSettings includeGallery:(BOOL)includeGallery includeDeletedMessages:(BOOL)includeDeletedMessages includeProfileAnalyzer:(BOOL)includeProfileAnalyzer;
 - (void)resetAllSettingsFromController:(UIViewController *)controller;
 
+/// Lightweight settings-only backup as a single JSON file (all accounts,
+/// verbatim keys — the same snapshot the zip bundle stores as
+/// Preferences/settings.plist). Export presents the share sheet; import uses
+/// the document picker, validates the file (format marker, version, key
+/// allowlist, value types) and asks for confirmation before replacing the
+/// current settings.
+- (void)exportSettingsJSONFromController:(UIViewController *)controller;
+- (void)importSettingsJSONFromController:(UIViewController *)controller;
+
 /// Expands a picked `.zip` (STORED method 0 or DEFLATE method 8) into a fresh temporary
 /// directory and returns its root path, or nil on failure. Exposed so other importers
 /// (e.g. the Regram media-vault importer) can reuse Sparkle's dependency-free unzip reader.
