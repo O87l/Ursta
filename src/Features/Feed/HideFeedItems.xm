@@ -71,11 +71,28 @@ static NSArray *removeItemsInList(NSArray *list, SPKFeedFilterSurface surface) {
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
 
     // Ursta content filters (blocked words/accounts) apply to feed and reels
-    // media only. The snapshot is nil when both filters are off or empty, so
+    // media only, each surface behind its own apply toggle (both on by
+    // default). The snapshot is nil when both filters are off or empty, so
     // the per-item check costs one nil test in the common case.
     UrstaContentFilterState *contentFilter = nil;
-    if (surface == SPKFeedFilterSurfaceFeed || surface == SPKFeedFilterSurfaceReels)
+    if ((surface == SPKFeedFilterSurfaceFeed && [SPKUtils getBoolPref:@"ursta_filter_apply_feed"]) ||
+        (surface == SPKFeedFilterSurfaceReels && [SPKUtils getBoolPref:@"ursta_filter_apply_reels"]))
         contentFilter = [UrstaContentFilterState currentState];
+
+    // Reels survey cards and live previews are their own list models, the
+    // same shape as the suggested-threads netego item removed below. Resolved
+    // once; a missing class simply never matches.
+    static Class sundialSurveyModelClass;
+    static Class sundialLivePreviewModelClass;
+    static dispatch_once_t sundialModelOnceToken;
+    dispatch_once(&sundialModelOnceToken, ^{
+        sundialSurveyModelClass = objc_getClass("IGSundialSurveyModel");
+        sundialLivePreviewModelClass = objc_getClass("IGSundialLivePreviewModel");
+    });
+    BOOL hideReelsSurveys = surface == SPKFeedFilterSurfaceReels &&
+                            [SPKUtils getBoolPref:@"ursta_reels_hide_surveys"];
+    BOOL hideReelsLivePreviews = surface == SPKFeedFilterSurfaceReels &&
+                                 [SPKUtils getBoolPref:@"ursta_reels_hide_live_previews"];
 
     for (id obj in originalObjs) {
         // Remove posts/reels matching the Ursta word/account filters
@@ -83,6 +100,20 @@ static NSArray *removeItemsInList(NSArray *list, SPKFeedFilterSurface surface) {
             ([obj isKindOfClass:%c(IGMedia)] || [obj isKindOfClass:%c(IGFeedItem)]) &&
             [contentFilter matchesItem:obj]) {
             SPKLog(@"General", @"[Ursta] Removing content-filtered item");
+
+            continue;
+        }
+
+        // Remove reels survey cards / live previews
+        if (hideReelsSurveys && sundialSurveyModelClass &&
+            [obj isKindOfClass:sundialSurveyModelClass]) {
+            SPKLog(@"General", @"[Ursta] Removing reels survey card");
+
+            continue;
+        }
+        if (hideReelsLivePreviews && sundialLivePreviewModelClass &&
+            [obj isKindOfClass:sundialLivePreviewModelClass]) {
+            SPKLog(@"General", @"[Ursta] Removing reels live preview");
 
             continue;
         }
@@ -497,6 +528,8 @@ static BOOL SPKAnyFeedFilteringPrefEnabled(void) {
              @"feed_hide_stories_tray",
              @"feed_hide_entire_feed",
              @"reels_prevent_doom_scroll",
+             @"ursta_reels_hide_surveys",
+             @"ursta_reels_hide_live_previews",
              kUrstaFilterWordsEnabledKey,
              kUrstaFilterAccountsEnabledKey
          ]) {

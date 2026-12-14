@@ -996,6 +996,10 @@ static NSSet<NSString *> *SPKMasterDisableBypassKeys(void) {
         keys = [NSSet setWithArray:@[
             @"tools_disable_all",
             @"tools_settings_shortcut",
+            // Essential-access entry like the shortcut above: its registered
+            // default is YES, so without the bypass the kill switch would
+            // resurrect the button for users who turned it off.
+            @"ursta_general_ig_settings_entry",
             @"gallery_quick_access_tab",
             @"tools_open_settings_on_launch",
             @"app_first_run",
@@ -1068,6 +1072,9 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
             // launch. Kept global so it's reliable and matches the (global)
             // gallery quick-access shortcut.
             @"tools_settings_shortcut",
+            // Same essential-access reasoning for the Ursta button inside
+            // Instagram's settings: it must not come and go per account.
+            @"ursta_general_ig_settings_entry",
             // Suppressing the TestFlight popup runs early in %ctor before the account
             // session resolves, and is inherently an application/install-wide setting.
             @"tools_hide_testflight_popup",
@@ -1089,6 +1096,11 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
     if ([globalExact containsObject:key])
         return YES;
     if ([key hasPrefix:@"downloads_encoding_"])
+        return YES;
+    // Feature Lab gates are appearance experiments read by the launch-critical
+    // Liquid Glass installer, before the account session resolves; like
+    // interface_liquid_glass they are device-wide, not per-account.
+    if ([key hasPrefix:@"ursta_feature_lab_"])
         return YES;
 #if SPK_DEV
     // Hook-bisect skip flags: read during hook installation (before the session
@@ -1728,12 +1740,18 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     [topMostController() presentViewController:acVC animated:true completion:nil];
 }
 + (void)showSettingsVC:(UIWindow *)window {
-    UIViewController *rootController = [window rootViewController];
-    SPKPresentSettingsAfterUnlock(rootController, ^{
+    // Present from the topmost presented controller, not the window root:
+    // callers such as the Ursta button inside Instagram's own settings run
+    // while Instagram may already be presenting that settings screen from
+    // the root, and presenting from the root then silently fails.
+    UIViewController *presenter = [window rootViewController];
+    while (presenter.presentedViewController)
+        presenter = presenter.presentedViewController;
+    SPKPresentSettingsAfterUnlock(presenter, ^{
         SPKSettingsViewController *settingsViewController = [SPKSettingsViewController new];
         UINavigationController *navigationController = [[SPKSettingsNavigationController alloc] initWithRootViewController:settingsViewController];
         navigationController.modalPresentationStyle = UIModalPresentationFullScreen;
-        [rootController presentViewController:navigationController animated:YES completion:nil];
+        [presenter presentViewController:navigationController animated:YES completion:nil];
     });
 }
 

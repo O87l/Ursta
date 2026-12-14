@@ -51,6 +51,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// One entry by media id, or nil.
 + (nullable NSDictionary *)archivedStoryForMediaID:(NSString *)mediaID;
 + (NSUInteger)archivedStoryCount;
+/// Drops every saved viewer identity, keeping story entries and counts.
+/// Called when the user turns Save Viewers off.
++ (void)purgeSavedViewers;
 + (void)deleteArchivedStoryForMediaID:(NSString *)mediaID;
 + (void)clearArchive;
 

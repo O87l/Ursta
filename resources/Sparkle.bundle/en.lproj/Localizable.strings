@@ -2318,3 +2318,25 @@
 "URSTA_FOLLOW_REQUESTS_CLEAR_ALL_ACTION" = "Clear Log";
 "URSTA_FOLLOW_REQUESTS_CLEAR_ALL_TITLE" = "Clear Follow Requests Log?";
 "URSTA_FOLLOW_REQUESTS_CLEAR_ALL_MESSAGE" = "Removes every logged approval and decline for this account. This cannot be undone.";
+"URSTA_GEN_HIDE_APP_BADGE_TITLE" = "Hide App Badge Number";
+"URSTA_GEN_HIDE_APP_BADGE_HELP" = "Removes the number on the Instagram icon and keeps it off, even when new notifications arrive.";
+"URSTA_GEN_KEEP_MUSIC_PLAYING_TITLE" = "Keep Music Playing";
+"URSTA_GEN_KEEP_MUSIC_PLAYING_HELP" = "Music from other apps keeps playing while you watch videos in Instagram, instead of stopping when a video starts.";
+"URSTA_FILTER_APPLY_FEED_TITLE" = "Apply Filters in Feed";
+"URSTA_FILTER_APPLY_FEED_HELP" = "Blocked words and accounts hide matching posts in your home feed. Turn off to filter reels only.";
+"URSTA_FILTER_APPLY_REELS_TITLE" = "Apply Filters in Reels";
+"URSTA_FILTER_APPLY_REELS_HELP" = "Blocked words and accounts hide matching reels. Turn off to filter the home feed only.";
+"URSTA_REELS_HIDE_SURVEYS_TITLE" = "Hide Surveys";
+"URSTA_REELS_HIDE_SURVEYS_HELP" = "Removes survey cards from the reels feed.";
+"URSTA_REELS_HIDE_LIVE_PREVIEWS_TITLE" = "Hide Live Previews";
+"URSTA_REELS_HIDE_LIVE_PREVIEWS_HELP" = "Removes live stream previews from the reels feed.";
+"MESSAGES_ACTIVITY_COOLDOWN_TITLE" = "Notification Cooldown";
+"MESSAGES_ACTIVITY_COOLDOWN_SUBTITLE" = "Wait at least %@ %@ between alerts";
+"MESSAGES_ACTIVITY_COOLDOWN_HELP" = "The shortest time between two activity alerts for the same person, so someone going online and offline quickly does not notify you again and again.";
+"URSTA_STORIES_HIDE_COMMENTS_TITLE" = "Hide Story Comments";
+"URSTA_STORIES_HIDE_COMMENTS_HELP" = "Hides the comments shown on top of stories. The story caption itself stays visible.";
+
+"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_TITLE" = "Messages-Only: Hide Tab Bar";
+"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_SUBTITLE" = "When only the Messages tab is kept, hide the tab bar";
+"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_TITLE" = "Messages-Only: Header Shortcut";
+"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_SUBTITLE" = "Show the header shortcut button in messages-only mode";

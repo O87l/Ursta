@@ -44,22 +44,56 @@ static NSString *const kUrstaStoriesArchiveSaveViewersKey = @"ursta_stories_arch
     return [directory stringByAppendingPathComponent:[safe stringByAppendingPathExtension:@"json"]];
 }
 
+// Parsed-file cache: the settings accessory count and the archive list read
+// the whole file on the main thread, and a full archive (500 stories with
+// viewer lists) is megabytes of JSON. Keyed by path + mtime + size, and
+// invalidated explicitly by every mutation below, so it can never serve a
+// stale parse after our own writes. Callers hold @synchronized(self).
+static NSString *sUrstaArchiveCachePath = nil;
+static NSDate *sUrstaArchiveCacheModified = nil;
+static NSNumber *sUrstaArchiveCacheSize = nil;
+static NSDictionary *sUrstaArchiveCacheStories = nil;
+
++ (void)invalidateLoadCache {
+    sUrstaArchiveCachePath = nil;
+    sUrstaArchiveCacheModified = nil;
+    sUrstaArchiveCacheSize = nil;
+    sUrstaArchiveCacheStories = nil;
+}
+
 /// mediaID -> mutable entry dictionary. Always returns a mutable copy the
 /// caller may edit and hand back to +saveStories:.
 + (NSMutableDictionary<NSString *, NSMutableDictionary *> *)loadStories {
-    NSData *data = [NSData dataWithContentsOfFile:[self archiveFilePath]];
-    if (data.length == 0)
-        return [NSMutableDictionary dictionary];
-    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    if (![parsed isKindOfClass:[NSDictionary class]])
-        return [NSMutableDictionary dictionary];
-    id stories = ((NSDictionary *)parsed)[@"stories"];
-    if (![stories isKindOfClass:[NSDictionary class]])
-        return [NSMutableDictionary dictionary];
+    NSString *path = [self archiveFilePath];
+    NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+    NSDate *modified = attributes[NSFileModificationDate];
+    NSNumber *size = attributes[NSFileSize];
+
+    NSDictionary *stories = nil;
+    if (sUrstaArchiveCacheStories && [sUrstaArchiveCachePath isEqualToString:path] &&
+        [sUrstaArchiveCacheModified isEqualToDate:modified] &&
+        [sUrstaArchiveCacheSize isEqualToNumber:size]) {
+        stories = sUrstaArchiveCacheStories;
+    } else {
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        if (data.length == 0)
+            return [NSMutableDictionary dictionary];
+        id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![parsed isKindOfClass:[NSDictionary class]])
+            return [NSMutableDictionary dictionary];
+        id rawStories = ((NSDictionary *)parsed)[@"stories"];
+        if (![rawStories isKindOfClass:[NSDictionary class]])
+            return [NSMutableDictionary dictionary];
+        stories = rawStories;
+        sUrstaArchiveCachePath = [path copy];
+        sUrstaArchiveCacheModified = modified;
+        sUrstaArchiveCacheSize = size;
+        sUrstaArchiveCacheStories = stories;
+    }
 
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
-    for (NSString *mediaID in (NSDictionary *)stories) {
-        id entry = ((NSDictionary *)stories)[mediaID];
+    for (NSString *mediaID in stories) {
+        id entry = stories[mediaID];
         if ([mediaID isKindOfClass:[NSString class]] && [entry isKindOfClass:[NSDictionary class]])
             result[mediaID] = [entry mutableCopy];
     }
@@ -72,6 +106,7 @@ static NSString *const kUrstaStoriesArchiveSaveViewersKey = @"ursta_stories_arch
     if (data.length == 0)
         return;
     [data writeToFile:[self archiveFilePath] atomically:YES];
+    [self invalidateLoadCache];
 }
 
 #pragma mark - Recording
@@ -164,7 +199,9 @@ static NSString *const kUrstaStoriesArchiveSaveViewersKey = @"ursta_stories_arch
 
 #pragma mark - Refresh
 
-+ (NSMutableDictionary<NSString *, SPKStoryViewersFetcher *> *)inFlightFetchers {
+/// mediaID -> fetcher, or NSNull placeholder reserved before the fetcher is
+/// created so concurrent refreshes cannot both pass the in-flight check.
++ (NSMutableDictionary<NSString *, id> *)inFlightFetchers {
     static NSMutableDictionary *fetchers = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
@@ -177,26 +214,34 @@ static NSString *const kUrstaStoriesArchiveSaveViewersKey = @"ursta_stories_arch
                            force:(BOOL)force
                       completion:(void (^)(BOOL, NSError *_Nullable))completion {
     mediaID = [mediaID componentsSeparatedByString:@"_"].firstObject ?: mediaID;
+    // Completion is documented as main-queue; the skipped paths below must
+    // honour that too instead of firing synchronously on the caller's
+    // thread (and never while holding the store lock).
+    void (^completeSkipped)(void) = ^{
+        if (completion) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                completion(NO, nil);
+            });
+        }
+    };
     if (![self isEnabled] || mediaID.length == 0) {
-        if (completion)
-            completion(NO, nil);
+        completeSkipped();
         return;
     }
+    BOOL reserved = NO;
     @synchronized(self) {
-        if ([self inFlightFetchers][mediaID]) {
-            if (completion)
-                completion(NO, nil);
-            return;
+        NSTimeInterval lastFetched = [[self loadStories][mediaID][@"lastFetchedAt"] doubleValue];
+        BOOL throttled = !force && lastFetched > 0 &&
+                         [NSDate date].timeIntervalSince1970 - lastFetched <
+                             kUrstaStoriesArchiveRefreshThrottle;
+        if (![self inFlightFetchers][mediaID] && !throttled) {
+            [self inFlightFetchers][mediaID] = [NSNull null];
+            reserved = YES;
         }
-        if (!force) {
-            NSDictionary *entry = [self archivedStoryForMediaID:mediaID];
-            NSTimeInterval last = [entry[@"lastFetchedAt"] doubleValue];
-            if (last > 0 && [NSDate date].timeIntervalSince1970 - last < kUrstaStoriesArchiveRefreshThrottle) {
-                if (completion)
-                    completion(NO, nil);
-                return;
-            }
-        }
+    }
+    if (!reserved) {
+        completeSkipped();
+        return;
     }
 
     SPKStoryViewersFetcher *fetcher =
@@ -211,7 +256,10 @@ static NSString *const kUrstaStoriesArchiveSaveViewersKey = @"ursta_stories_arch
                     completion(error == nil, error);
             }];
     @synchronized(self) {
-        [self inFlightFetchers][mediaID] = fetcher;
+        // Only replace our placeholder: if the fetcher already completed
+        // (entry removed), re-inserting it would block every later refresh.
+        if ([self inFlightFetchers][mediaID] == [NSNull null])
+            [self inFlightFetchers][mediaID] = fetcher;
     }
 }
 
@@ -243,6 +291,23 @@ static NSString *const kUrstaStoriesArchiveSaveViewersKey = @"ursta_stories_arch
     }
 }
 
++ (void)purgeSavedViewers {
+    @synchronized(self) {
+        NSMutableDictionary *stories = [self loadStories];
+        BOOL changed = NO;
+        for (NSString *mediaID in stories) {
+            NSMutableDictionary *entry = stories[mediaID];
+            if ([entry[@"viewers"] isKindOfClass:[NSArray class]] &&
+                ((NSArray *)entry[@"viewers"]).count > 0) {
+                entry[@"viewers"] = @[];
+                changed = YES;
+            }
+        }
+        if (changed)
+            [self saveStories:stories];
+    }
+}
+
 + (void)deleteArchivedStoryForMediaID:(NSString *)mediaID {
     mediaID = [mediaID componentsSeparatedByString:@"_"].firstObject ?: mediaID;
     if (mediaID.length == 0)
@@ -257,6 +322,7 @@ static NSString *const kUrstaStoriesArchiveSaveViewersKey = @"ursta_stories_arch
 + (void)clearArchive {
     @synchronized(self) {
         [[NSFileManager defaultManager] removeItemAtPath:[self archiveFilePath] error:nil];
+        [self invalidateLoadCache];
     }
 }
 

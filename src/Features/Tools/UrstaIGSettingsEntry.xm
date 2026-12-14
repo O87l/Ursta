@@ -93,6 +93,12 @@ static UIButton *UrstaMakeIGSettingsEntryButton(void) {
     [button addTarget:[UrstaIGSettingsEntryTarget sharedTarget]
                action:@selector(openUrstaSettings:)
      forControlEvents:UIControlEventTouchUpInside];
+    // Self constraints once, here: they survive removal from the settings
+    // view, so re-adding them on every re-attach would stack duplicates.
+    [NSLayoutConstraint activateConstraints:@[
+        [button.heightAnchor constraintGreaterThanOrEqualToConstant:44.0],
+        [button.widthAnchor constraintGreaterThanOrEqualToConstant:104.0],
+    ]];
     return button;
 }
 
@@ -119,8 +125,6 @@ static void UrstaEnsureIGSettingsEntryButton(UIViewController *controller) {
         [NSLayoutConstraint activateConstraints:@[
             [button.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-16.0],
             [button.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:-16.0],
-            [button.heightAnchor constraintGreaterThanOrEqualToConstant:44.0],
-            [button.widthAnchor constraintGreaterThanOrEqualToConstant:104.0],
         ]];
         SPKLog(@"General", @"[Ursta] Added Ursta button inside Instagram settings (%@)", NSStringFromClass(controller.class));
     }

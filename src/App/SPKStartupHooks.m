@@ -176,6 +176,12 @@ void SPKInstallLaunchCriticalHooks(void) {
     SPK_INSTALL(SPKInstallNavigationHooksIfNeeded);
     SPK_INSTALL(SPKInstallSettingsShortcutsHooksIfNeeded);
     SPK_INSTALL(SPKInstallUrstaIGSettingsEntryHooksIfEnabled);
+    // Plus benefit flags and CLLocationManager can both be read/started by
+    // Instagram during launch, before the staged General UI phase; install
+    // now (both self-gate on their prefs, Plus retries while its service
+    // class loads). The General UI phase calls them again as a backstop.
+    SPK_INSTALL(SPKInstallUrstaPlusUnlockHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaFakeLocationHooksIfEnabled);
 }
 
 void SPKInstallFeedSurfaceHooksIfNeeded(void) {

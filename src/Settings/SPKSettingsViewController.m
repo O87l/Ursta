@@ -2,6 +2,7 @@
 #import "SPKSettingsViewController.h"
 #import "../App/SPKStartupHooks.h"
 #import "../AssetUtils.h"
+#import "../Features/General/UrstaFakeLocation.h"
 #import "../Features/Interface/UrstaTheme.h"
 #import "../Features/Messages/MessageSeenButtons.h"
 #import "../Features/Profile/FollowIndicator.h"
@@ -1306,6 +1307,11 @@ static CGFloat SPKSettingsHeaderTextCenterOffsetFromBottom(void) {
 
     NSString *value = [sender.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     [[NSUserDefaults standardUserDefaults] setObject:value ?: @"" forKey:SPKEffectivePreferenceKey(row.defaultsKey)];
+
+    if ([row.defaultsKey isEqualToString:kUrstaFakeLocationLatitudeKey] ||
+        [row.defaultsKey isEqualToString:kUrstaFakeLocationLongitudeKey]) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:UrstaFakeLocationDidChangeNotification object:nil];
+    }
 }
 
 - (void)applyRestartChanges {
@@ -1343,6 +1349,11 @@ static CGFloat SPKSettingsHeaderTextCenterOffsetFromBottom(void) {
     }
     if ([defaultsKey isEqualToString:kUrstaThemePresetKey]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+    }
+    if ([defaultsKey isEqualToString:kUrstaFakeLocationPresetKey]) {
+        // Re-drive location managers so a preset change while fake location
+        // is on delivers the new coordinate immediately.
+        [[NSNotificationCenter defaultCenter] postNotificationName:UrstaFakeLocationDidChangeNotification object:nil];
     }
 
     SPKLog(@"General", @"Menu changed: %@ = %@", writeKey, properties[@"value"]);

@@ -162,6 +162,24 @@ static NSArray<SPKSetting *> *SPKGeneralMediaPreviewRows(void) {
                                                           icon:SPKSettingsIcon(@"ads")
                                                    defaultsKey:@"ursta_general_hide_plus_upsells"],
                                SPKL(@"URSTA_GEN_HIDE_PLUS_UPSELLS_HELP")),
+            ({
+                SPKSetting *s = [SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_HIDE_APP_BADGE_TITLE")
+                                                           icon:SPKSettingsIcon(@"app")
+                                                    defaultsKey:@"ursta_general_hide_app_badge"];
+                s.switchChangeHandler = ^(BOOL isOn) {
+                    SPKPreferenceSetObject(@(isOn), @"ursta_general_hide_app_badge");
+                    // Clear the count already on the icon; the hook keeps
+                    // later updates at zero.
+                    if (isOn)
+                        [UIApplication sharedApplication].applicationIconBadgeNumber = 0;
+                };
+                s.helpText = SPKL(@"URSTA_GEN_HIDE_APP_BADGE_HELP");
+                s;
+            }),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_KEEP_MUSIC_PLAYING_TITLE")
+                                                          icon:SPKSettingsIcon(@"audio")
+                                                   defaultsKey:@"ursta_general_keep_music_playing"],
+                               SPKL(@"URSTA_GEN_KEEP_MUSIC_PLAYING_HELP")),
             // Master Plus switch: ORs into the story/message preview unlocks
             // and upsell hiding, plus the benefit-flag hooks. Those preview
             // hooks install once per launch, hence requiresRestart.

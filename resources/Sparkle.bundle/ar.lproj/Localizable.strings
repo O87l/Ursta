@@ -2318,3 +2318,25 @@
 "URSTA_FOLLOW_REQUESTS_CLEAR_ALL_ACTION" = "مسح السجل";
 "URSTA_FOLLOW_REQUESTS_CLEAR_ALL_TITLE" = "مسح سجل طلبات المتابعة؟";
 "URSTA_FOLLOW_REQUESTS_CLEAR_ALL_MESSAGE" = "يزيل كل موافقة ورفض مسجّلين لهذا الحساب. لا يمكن التراجع.";
+"URSTA_GEN_HIDE_APP_BADGE_TITLE" = "إخفاء رقم شارة التطبيق";
+"URSTA_GEN_HIDE_APP_BADGE_HELP" = "يزيل الرقم من أيقونة إنستغرام ويبقيه مخفياً حتى عند وصول إشعارات جديدة.";
+"URSTA_GEN_KEEP_MUSIC_PLAYING_TITLE" = "إبقاء الموسيقى تعمل";
+"URSTA_GEN_KEEP_MUSIC_PLAYING_HELP" = "تستمر موسيقى التطبيقات الأخرى بالعمل أثناء مشاهدة الفيديوهات في إنستغرام، بدلاً من التوقف عند بدء الفيديو.";
+"URSTA_FILTER_APPLY_FEED_TITLE" = "تطبيق الفلاتر في الصفحة الرئيسية";
+"URSTA_FILTER_APPLY_FEED_HELP" = "الكلمات والحسابات المحظورة تخفي المنشورات المطابقة في الصفحة الرئيسية. أوقفها لفلترة الريلز فقط.";
+"URSTA_FILTER_APPLY_REELS_TITLE" = "تطبيق الفلاتر في الريلز";
+"URSTA_FILTER_APPLY_REELS_HELP" = "الكلمات والحسابات المحظورة تخفي الريلز المطابقة. أوقفها لفلترة الصفحة الرئيسية فقط.";
+"URSTA_REELS_HIDE_SURVEYS_TITLE" = "إخفاء الاستبيانات";
+"URSTA_REELS_HIDE_SURVEYS_HELP" = "يزيل بطاقات الاستبيانات من صفحة الريلز.";
+"URSTA_REELS_HIDE_LIVE_PREVIEWS_TITLE" = "إخفاء معاينات البث المباشر";
+"URSTA_REELS_HIDE_LIVE_PREVIEWS_HELP" = "يزيل معاينات البث المباشر من صفحة الريلز.";
+"MESSAGES_ACTIVITY_COOLDOWN_TITLE" = "فاصل تنبيهات النشاط";
+"MESSAGES_ACTIVITY_COOLDOWN_SUBTITLE" = "انتظر %@ %@ على الأقل بين التنبيهات";
+"MESSAGES_ACTIVITY_COOLDOWN_HELP" = "أقصر مدة بين تنبيهي نشاط لنفس الشخص، حتى لا يصلك تنبيه متكرر إذا دخل وخرج بسرعة.";
+"URSTA_STORIES_HIDE_COMMENTS_TITLE" = "إخفاء تعليقات القصص";
+"URSTA_STORIES_HIDE_COMMENTS_HELP" = "يخفي التعليقات الظاهرة فوق القصص. يبقى نص القصة نفسه ظاهراً.";
+
+"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_TITLE" = "وضع الرسائل فقط: إخفاء شريط التبويب";
+"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_SUBTITLE" = "عند إبقاء تبويب الرسائل فقط، إخفاء شريط التبويب";
+"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_TITLE" = "وضع الرسائل فقط: زر الاختصار العلوي";
+"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_SUBTITLE" = "إظهار زر الاختصار في الأعلى بوضع الرسائل فقط";

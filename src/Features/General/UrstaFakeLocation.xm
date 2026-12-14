@@ -1,5 +1,6 @@
 #import "UrstaFakeLocation.h"
 
+#import <math.h>
 #import <objc/runtime.h>
 
 #import "SPKStrings.h"
@@ -91,7 +92,10 @@ static BOOL UrstaFakeLocationParseCoordinate(NSString *text, double min, double 
     NSScanner *scanner = [NSScanner scannerWithString:normalized];
     scanner.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     double value = 0;
-    if (![scanner scanDouble:&value] || !scanner.isAtEnd || value < min || value > max) {
+    // isfinite: scanDouble accepts "nan"/"inf" spellings, and NaN would slip
+    // past the range comparisons (every NaN comparison is false) into a
+    // CLLocation with a NaN coordinate.
+    if (![scanner scanDouble:&value] || !scanner.isAtEnd || !isfinite(value) || value < min || value > max) {
         return NO;
     }
     if (outValue) {
@@ -149,15 +153,30 @@ static NSHashTable<CLLocationManager *> *UrstaFakeLocationActiveManagers(void) {
 
 static const void *kUrstaFakeLocationLastDeliveryKey = &kUrstaFakeLocationLastDeliveryKey;
 
+// NSHashTable is not thread-safe and CLLocationManager start/stop can be
+// called off the main thread, so every access to the active set is locked.
+static void UrstaFakeLocationTrackManager(CLLocationManager *manager, BOOL active) {
+    NSHashTable<CLLocationManager *> *managers = UrstaFakeLocationActiveManagers();
+    @synchronized(managers) {
+        if (active) {
+            [managers addObject:manager];
+        } else {
+            [managers removeObject:manager];
+        }
+    }
+}
+
 // Deliver the fake fix to the manager's delegate, throttled per manager so a
 // delegate that calls startUpdatingLocation from inside its own callback
-// cannot spin a delivery loop.
-static void UrstaFakeLocationDeliverToDelegate(CLLocationManager *manager) {
+// cannot spin a delivery loop. `force` bypasses the throttle for one-shot
+// requestLocation calls, whose caller waits for exactly one callback and
+// would otherwise hang when a delivery happened moments earlier.
+static void UrstaFakeLocationDeliverToDelegate(CLLocationManager *manager, BOOL force) {
     if (!manager || !UrstaFakeLocationEnabled()) {
         return;
     }
     NSDate *lastDelivery = objc_getAssociatedObject(manager, kUrstaFakeLocationLastDeliveryKey);
-    if (lastDelivery && [lastDelivery timeIntervalSinceNow] > -2.0) {
+    if (!force && lastDelivery && [lastDelivery timeIntervalSinceNow] > -2.0) {
         return;
     }
     objc_setAssociatedObject(manager, kUrstaFakeLocationLastDeliveryKey, [NSDate date],
@@ -189,14 +208,27 @@ static void UrstaFakeLocationDeliverToDelegate(CLLocationManager *manager) {
 
 static void UrstaFakeLocationPreferenceDidChange(void) {
     // Re-drive every manager that wants updates through the hook: turning on
-    // delivers the fake fix, turning off starts real updates again.
-    NSArray<CLLocationManager *> *managers = UrstaFakeLocationActiveManagers().allObjects;
+    // (or changing preset/coordinates) delivers the fake fix, turning off
+    // starts real updates again. The delivery throttle is cleared first so
+    // a preset change right after a delivery is not swallowed by it.
+    NSHashTable<CLLocationManager *> *active = UrstaFakeLocationActiveManagers();
+    NSArray<CLLocationManager *> *managers = nil;
+    @synchronized(active) {
+        managers = active.allObjects;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         for (CLLocationManager *manager in managers) {
+            objc_setAssociatedObject(manager, kUrstaFakeLocationLastDeliveryKey, nil,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [manager startUpdatingLocation];
         }
     });
 }
+
+// Associated flag set on a manager while the start hook stops its real
+// updates internally, so the stop hook does not drop it from the active
+// set (it still wants updates; they are just being served the fake fix).
+static const void *kUrstaFakeLocationInternalStopKey = &kUrstaFakeLocationInternalStopKey;
 
 %group UrstaFakeLocationHooks
 
@@ -210,27 +242,66 @@ static void UrstaFakeLocationPreferenceDidChange(void) {
 }
 
 - (void)startUpdatingLocation {
-    [UrstaFakeLocationActiveManagers() addObject:self];
+    UrstaFakeLocationTrackManager(self, YES);
     if (UrstaFakeLocationEnabled()) {
-        // Real updates are not started, so the delegate only ever receives
-        // the fake fix from this manager.
-        UrstaFakeLocationDeliverToDelegate(self);
+        // Real updates are not started, and any already running (started
+        // before the feature was turned on) are stopped, so the delegate
+        // only ever receives the fake fix from this manager. Significant-
+        // change and visit monitoring deliver real locations through the
+        // same delegate, so they are stopped too.
+        objc_setAssociatedObject(self, kUrstaFakeLocationInternalStopKey, @YES,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [self stopUpdatingLocation];
+        [self stopMonitoringSignificantLocationChanges];
+        [self stopMonitoringVisits];
+        objc_setAssociatedObject(self, kUrstaFakeLocationInternalStopKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UrstaFakeLocationDeliverToDelegate(self, NO);
         return;
     }
     %orig;
 }
 
 - (void)stopUpdatingLocation {
-    [UrstaFakeLocationActiveManagers() removeObject:self];
+    if (!objc_getAssociatedObject(self, kUrstaFakeLocationInternalStopKey)) {
+        UrstaFakeLocationTrackManager(self, NO);
+    }
     %orig;
 }
 
 - (void)requestLocation {
     if (UrstaFakeLocationEnabled()) {
-        // One-shot API: answer with the fake fix only, never both.
-        UrstaFakeLocationDeliverToDelegate(self);
+        // One-shot API: answer with the fake fix only, never both, and
+        // always answer (force) so the caller is not left waiting.
+        UrstaFakeLocationDeliverToDelegate(self, YES);
         return;
     }
+    %orig;
+}
+
+- (void)startMonitoringSignificantLocationChanges {
+    UrstaFakeLocationTrackManager(self, YES);
+    if (UrstaFakeLocationEnabled()) {
+        UrstaFakeLocationDeliverToDelegate(self, NO);
+        return;
+    }
+    %orig;
+}
+
+- (void)stopMonitoringSignificantLocationChanges {
+    %orig;
+}
+
+- (void)startMonitoringVisits {
+    UrstaFakeLocationTrackManager(self, YES);
+    if (UrstaFakeLocationEnabled()) {
+        UrstaFakeLocationDeliverToDelegate(self, NO);
+        return;
+    }
+    %orig;
+}
+
+- (void)stopMonitoringVisits {
     %orig;
 }
 

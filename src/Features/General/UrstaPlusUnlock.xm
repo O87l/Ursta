@@ -61,6 +61,23 @@ static BOOL UrstaPlusBenefitReplacement(id self, SEL _cmd) {
     return NO;
 }
 
+static void UrstaInstallPlusBenefitHooks(void);
+
+static void UrstaSchedulePlusBenefitHookRetry(void) {
+    // The consumer-subs framework may load lazily; retry a few times
+    // during launch, then give up quietly — the preview/upsell hooks
+    // still cover the main Plus surfaces.
+    if (!sUrstaPlusBenefitRetryScheduled &&
+        sUrstaPlusBenefitInstallAttempts < kUrstaPlusUnlockMaxInstallAttempts) {
+        sUrstaPlusBenefitRetryScheduled = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+                           sUrstaPlusBenefitRetryScheduled = NO;
+                           UrstaInstallPlusBenefitHooks();
+                       });
+    }
+}
+
 static void UrstaInstallPlusBenefitHooks(void) {
     if (sUrstaPlusBenefitHooksInstalled) {
         return;
@@ -70,20 +87,9 @@ static void UrstaInstallPlusBenefitHooks(void) {
     Class serviceClass = SPKResolveIGClass(@"IGConsumerSubsService.IGConsumerSubsService",
                                            @"IGConsumerSubsService");
     if (!serviceClass) {
-        // The consumer-subs framework may load lazily; retry a few times
-        // during launch, then give up quietly — the preview/upsell hooks
-        // still cover the main Plus surfaces.
         SPKLog(@"General", @"[Ursta] IGConsumerSubsService unavailable attempt=%ld",
                (long)sUrstaPlusBenefitInstallAttempts);
-        if (!sUrstaPlusBenefitRetryScheduled &&
-            sUrstaPlusBenefitInstallAttempts < kUrstaPlusUnlockMaxInstallAttempts) {
-            sUrstaPlusBenefitRetryScheduled = YES;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{
-                               sUrstaPlusBenefitRetryScheduled = NO;
-                               UrstaInstallPlusBenefitHooks();
-                           });
-        }
+        UrstaSchedulePlusBenefitHookRetry();
         return;
     }
 
@@ -118,6 +124,15 @@ static void UrstaInstallPlusBenefitHooks(void) {
         sUrstaPlusBenefitHookCount += 1;
         SPKLog(@"General", @"[Ursta] Hooked Plus benefit flag %@ (%@)",
                name, isClassMethod ? @"class" : @"instance");
+    }
+    if (sUrstaPlusBenefitHookCount == 0) {
+        // Class resolved but no benefit flag exists yet (partially loaded
+        // framework / category not registered): retry like the missing-class
+        // case instead of marking installed with zero hooks forever.
+        SPKLog(@"General", @"[Ursta] No Plus benefit flags found attempt=%ld",
+               (long)sUrstaPlusBenefitInstallAttempts);
+        UrstaSchedulePlusBenefitHookRetry();
+        return;
     }
     sUrstaPlusBenefitHooksInstalled = YES;
 }

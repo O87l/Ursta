@@ -42,6 +42,14 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
                                SPKL(@"URSTA_FILTER_ACCOUNTS_ENABLED_HELP")),
             SPKSettingWithHelp(filterAccountsList,
                                SPKL(@"URSTA_FILTER_ACCOUNTS_LIST_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_FILTER_APPLY_FEED_TITLE")
+                                           icon:SPKSettingsIcon(@"feed")
+                                    defaultsKey:@"ursta_filter_apply_feed"],
+                               SPKL(@"URSTA_FILTER_APPLY_FEED_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_FILTER_APPLY_REELS_TITLE")
+                                           icon:SPKSettingsIcon(@"reels")
+                                    defaultsKey:@"ursta_filter_apply_reels"],
+                               SPKL(@"URSTA_FILTER_APPLY_REELS_HELP")),
         ],
                         nil),
         SPKTopicSection(SPKL(@"FEED_ACTION_BUTTON_HEADER"), @[

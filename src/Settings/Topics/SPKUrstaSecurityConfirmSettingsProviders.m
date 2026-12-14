@@ -9,7 +9,9 @@
 #import "../SPKTopicSettingsSupport.h"
 
 static UIViewController *UrstaSecPresenter(void) {
-    UIViewController *p = UIApplication.sharedApplication.keyWindow.rootViewController;
+    UIWindow *window = UIApplication.sharedApplication.keyWindow
+                           ?: UIApplication.sharedApplication.windows.firstObject;
+    UIViewController *p = window.rootViewController;
     while (p.presentedViewController) p = p.presentedViewController;
     return p;
 }

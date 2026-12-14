@@ -205,6 +205,12 @@
             [sections addObject:SPKTopicSection(SPKL(@"INTERFACE_TAB_BAR_HEADER"), @[
                           pillTabBar,
                           tabBarBehaviorCell(),
+                          [SPKSetting switchCellWithTitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_TITLE")
+                                              subtitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_SUBTITLE")
+                                           defaultsKey:@"interface_hide_tab_bar_in_messages_only"],
+                          [SPKSetting switchCellWithTitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_TITLE")
+                                              subtitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_SUBTITLE")
+                                           defaultsKey:@"interface_show_header_button_in_messages_only"],
                       ],
                                                 nil)];
         }

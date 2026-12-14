@@ -14,6 +14,15 @@
 //    selected tab and reselect it once on the next launch.
 //  - Hide Instagram Plus upsells: the same aura_upsell_button accessibility
 //    identifier the story-viewer hide already matches, applied app-wide.
+//  - Hide app badge number: UIApplication's own badge setter/getter (public
+//    UIKit API) are forced to 0, so no count ever lands on the icon.
+//  - Keep music playing: AVAudioSession's public category setters get
+//    MixWithOthers added for the Playback category, so starting a video no
+//    longer stops music from another app.
+//  - Hide story comments: the IGStoryCommentsSwift preview/faceswarm views
+//    (the floating comments over a story; captions are a separate view and
+//    stay) are kept hidden, resolved by qualified Swift name and only hooked
+//    when the class is present.
 //
 // The installer runs unconditionally and every hook self-gates on its pref,
 // so toggling takes effect without a restart (same pattern as
@@ -24,6 +33,9 @@ static NSString *const kUrstaReopenLastTabKey = @"ursta_general_reopen_last_tab"
 static NSString *const kUrstaLastTabKey = @"ursta_general_last_tab";
 static NSString *const kUrstaHidePlusUpsellsKey = @"ursta_general_hide_plus_upsells";
 static NSString *const kUrstaAuraUpsellButtonIdentifier = @"aura_upsell_button";
+static NSString *const kUrstaHideAppBadgeKey = @"ursta_general_hide_app_badge";
+static NSString *const kUrstaKeepMusicPlayingKey = @"ursta_general_keep_music_playing";
+static NSString *const kUrstaHideStoryCommentsKey = @"ursta_stories_hide_comments";
 
 static inline BOOL UrstaMaxQualityPlaybackEnabled(void) {
     return [SPKUtils getBoolPref:kUrstaMaxQualityPlaybackKey];
@@ -36,6 +48,18 @@ static inline BOOL UrstaReopenLastTabEnabled(void) {
 static inline BOOL UrstaHidePlusUpsellsEnabled(void) {
     return [SPKUtils getBoolPref:kUrstaHidePlusUpsellsKey] ||
            [SPKUtils getBoolPref:@"ursta_plus_unlock"];
+}
+
+static inline BOOL UrstaHideAppBadgeEnabled(void) {
+    return [SPKUtils getBoolPref:kUrstaHideAppBadgeKey];
+}
+
+static inline BOOL UrstaKeepMusicPlayingEnabled(void) {
+    return [SPKUtils getBoolPref:kUrstaKeepMusicPlayingKey];
+}
+
+static inline BOOL UrstaHideStoryCommentsEnabled(void) {
+    return [SPKUtils getBoolPref:kUrstaHideStoryCommentsKey];
 }
 
 #pragma mark - Reopen where you left off (last tab)
@@ -195,11 +219,129 @@ static void UrstaRestoreLastTabIfNeeded(IGTabBarController *controller) {
 
 %end
 
+#pragma mark - Hide app badge number
+
+%hook UIApplication
+
+- (void)setApplicationIconBadgeNumber:(NSInteger)applicationIconBadgeNumber {
+    %orig(UrstaHideAppBadgeEnabled() ? 0 : applicationIconBadgeNumber);
+}
+
+- (NSInteger)applicationIconBadgeNumber {
+    return UrstaHideAppBadgeEnabled() ? 0 : %orig;
+}
+
+%end
+
+#pragma mark - Keep music playing
+
+%hook AVAudioSession
+
+// Only the Playback category is touched: recording categories keep
+// Instagram's own options so camera/mic flows are unchanged.
+- (BOOL)setCategory:(AVAudioSessionCategory)category
+        withOptions:(AVAudioSessionCategoryOptions)options
+              error:(NSError **)outError {
+    if (UrstaKeepMusicPlayingEnabled() &&
+        [category isEqualToString:AVAudioSessionCategoryPlayback]) {
+        options |= AVAudioSessionCategoryOptionMixWithOthers;
+    }
+    return %orig(category, options, outError);
+}
+
+- (BOOL)setCategory:(AVAudioSessionCategory)category
+               mode:(AVAudioSessionMode)mode
+            options:(AVAudioSessionCategoryOptions)options
+              error:(NSError **)outError {
+    if (UrstaKeepMusicPlayingEnabled() &&
+        [category isEqualToString:AVAudioSessionCategoryPlayback]) {
+        options |= AVAudioSessionCategoryOptionMixWithOthers;
+    }
+    return %orig(category, mode, options, outError);
+}
+
+- (BOOL)setCategory:(AVAudioSessionCategory)category
+              error:(NSError **)outError {
+    // The options-less variant would reset the category without mixing;
+    // route it through the options variant (hooked above) instead.
+    if (UrstaKeepMusicPlayingEnabled() &&
+        [category isEqualToString:AVAudioSessionCategoryPlayback]) {
+        return [self setCategory:category
+                     withOptions:AVAudioSessionCategoryOptionMixWithOthers
+                           error:outError];
+    }
+    return %orig(category, outError);
+}
+
+%end
+
+%end
+
+#pragma mark - Hide story comments
+
+// Floating comment previews over a story. The captions view
+// (IGStoryCommentsCaptionsView) is deliberately not hooked: story captions
+// are the author's text, not comments.
+@interface IGStoryCommentsPreviewView : UIView
+@end
+
+@interface IGStoryCommentsFaceswarmView : UIView
+@end
+
+%group UrstaHideStoryCommentsPreviewHooks
+
+%hook IGStoryCommentsPreviewView
+
+- (void)didMoveToWindow {
+    %orig;
+    if (UrstaHideStoryCommentsEnabled()) {
+        self.hidden = YES;
+    }
+}
+
+- (void)setHidden:(BOOL)hidden {
+    %orig(hidden || UrstaHideStoryCommentsEnabled());
+}
+
+%end
+
+%end
+
+%group UrstaHideStoryCommentsFaceswarmHooks
+
+%hook IGStoryCommentsFaceswarmView
+
+- (void)didMoveToWindow {
+    %orig;
+    if (UrstaHideStoryCommentsEnabled()) {
+        self.hidden = YES;
+    }
+}
+
+- (void)setHidden:(BOOL)hidden {
+    %orig(hidden || UrstaHideStoryCommentsEnabled());
+}
+
+%end
+
 %end
 
 extern "C" void SPKInstallUrstaGeneralExtrasHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(UrstaGeneralExtrasHooks);
+
+        Class previewClass = SPKResolveIGClass(@"IGStoryCommentsSwift.IGStoryCommentsPreviewView",
+                                               @"IGStoryCommentsPreviewView");
+        if (previewClass != nil) {
+            %init(UrstaHideStoryCommentsPreviewHooks,
+                  IGStoryCommentsPreviewView = previewClass);
+        }
+        Class faceswarmClass = SPKResolveIGClass(@"IGStoryCommentsSwift.IGStoryCommentsFaceswarmView",
+                                                 @"IGStoryCommentsFaceswarmView");
+        if (faceswarmClass != nil) {
+            %init(UrstaHideStoryCommentsFaceswarmHooks,
+                  IGStoryCommentsFaceswarmView = faceswarmClass);
+        }
     });
 }

@@ -144,10 +144,14 @@ static const NSUInteger kUrstaFollowRequestsMaxEntries = 1000;
     note.font = [UIFont systemFontOfSize:13.0];
     note.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
     note.text = SPKL(@"URSTA_FOLLOW_REQUESTS_SCOPE_NOTE");
-    CGFloat width = self.view.bounds.size.width;
+    CGFloat width = MAX(self.view.bounds.size.width, 320.0);
     CGSize fitted = [note sizeThatFits:CGSizeMake(width - 32.0, CGFLOAT_MAX)];
     note.frame = CGRectMake(16.0, 10.0, width - 32.0, fitted.height);
+    // Bounds at viewDidLoad may not be the final size (rotation / resize):
+    // let the note track the header width instead of clipping.
+    note.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, width, fitted.height + 20.0)];
+    header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:note];
     self.tableView.tableHeaderView = header;
 

@@ -23,6 +23,10 @@ static BOOL SPKFollowRequestUsernameLike(NSString *text) {
 static void SPKFollowRequestCollectLabels(UIView *view, NSMutableArray<NSString *> *out, NSInteger depth) {
     if (!view || depth > 6)
         return;
+    // Skip control subtrees: button title labels ("Confirm", "Delete") are
+    // single username-shaped words and would otherwise be candidates.
+    if ([view isKindOfClass:[UIControl class]])
+        return;
     if ([view isKindOfClass:[UILabel class]]) {
         NSString *text = ((UILabel *)view).text;
         if (text.length > 0)

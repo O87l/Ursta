@@ -124,10 +124,21 @@ static NSArray *SPKStoriesSettingsSections(void) {
                                            icon:SPKSettingsIcon(@"clock")
                                     defaultsKey:@"ursta_stories_archive_enabled"],
                                SPKL(@"URSTA_STORIES_ARCHIVE_ENABLED_HELP")),
-            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_STORIES_ARCHIVE_SAVE_VIEWERS_TITLE")
-                                           icon:SPKSettingsIcon(@"users")
-                                    defaultsKey:@"ursta_stories_archive_save_viewers"],
-                               SPKL(@"URSTA_STORIES_ARCHIVE_SAVE_VIEWERS_HELP")),
+            ({
+                SPKSetting *saveViewers = [SPKSetting switchCellWithTitle:SPKL(@"URSTA_STORIES_ARCHIVE_SAVE_VIEWERS_TITLE")
+                                                                     icon:SPKSettingsIcon(@"users")
+                                                              defaultsKey:@"ursta_stories_archive_save_viewers"];
+                saveViewers.helpText = SPKL(@"URSTA_STORIES_ARCHIVE_SAVE_VIEWERS_HELP");
+                saveViewers.action = ^{
+                    // Turning viewer saving off also drops identities saved
+                    // earlier; otherwise they stayed on disk and in the
+                    // archive browser despite the toggle promising only
+                    // the story + count are kept.
+                    if (![UrstaStoriesArchiveStore savesViewers])
+                        [UrstaStoriesArchiveStore purgeSavedViewers];
+                };
+                saveViewers;
+            }),
             ({
                 SPKSetting *archive = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_STORIES_ARCHIVE_TITLE")
                                                                  subtitle:@""
@@ -207,6 +218,10 @@ static NSArray *SPKStoriesSettingsSections(void) {
                                            icon:SPKSettingsIcon(@"poll")
                                     defaultsKey:@"stories_poll_vote_counts"],
                                SPKL(@"STORIES_OTHER_SHOW_POLL_VOTE_COUNTS_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_STORIES_HIDE_COMMENTS_TITLE")
+                                           icon:SPKSettingsIcon(@"comment")
+                                    defaultsKey:@"ursta_stories_hide_comments"],
+                               SPKL(@"URSTA_STORIES_HIDE_COMMENTS_HELP")),
         ],
                         nil)
     ];

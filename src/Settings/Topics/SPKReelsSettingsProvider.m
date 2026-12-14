@@ -88,7 +88,15 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                                            icon:SPKSettingsIcon(@"repost")
                                     defaultsKey:@"reels_hide_repost_btn"
                                 requiresRestart:YES],
-                               SPKL(@"REELS_LAYOUT_HIDE_REPOST_BUTTON_HELP"))
+                               SPKL(@"REELS_LAYOUT_HIDE_REPOST_BUTTON_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_REELS_HIDE_SURVEYS_TITLE")
+                                           icon:SPKSettingsIcon(@"poll")
+                                    defaultsKey:@"ursta_reels_hide_surveys"],
+                               SPKL(@"URSTA_REELS_HIDE_SURVEYS_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_REELS_HIDE_LIVE_PREVIEWS_TITLE")
+                                           icon:SPKSettingsIcon(@"video")
+                                    defaultsKey:@"ursta_reels_hide_live_previews"],
+                               SPKL(@"URSTA_REELS_HIDE_LIVE_PREVIEWS_HELP"))
         ],
                         nil),
         SPKTopicSection(SPKL(@"FEED_METRICS_HEADER"), @[

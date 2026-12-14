@@ -82,6 +82,21 @@ static NSArray *SPKActivityNotificationsSettingsSections(void) {
     for (SPKSetting *setting in @[ notifyOnline, notifyOffline, notifyTyping, notifyRead, mirrorToNotificationCenter ])
         setting.enabledProvider = masterEnabled;
 
+    // msgs_presence_cooldown has been read by the presence tracker since it
+    // shipped (default 60s) but never had a row; expose it next to the
+    // notify toggles it rate-limits.
+    SPKSetting *notifyCooldown = [SPKSetting stepperCellWithTitle:SPKL(@"MESSAGES_ACTIVITY_COOLDOWN_TITLE")
+                                                          subtitle:SPKL(@"MESSAGES_ACTIVITY_COOLDOWN_SUBTITLE")
+                                                              icon:SPKSettingsIcon(@"clock")
+                                                       defaultsKey:@"msgs_presence_cooldown"
+                                                               min:5
+                                                               max:600
+                                                              step:5
+                                                             label:SPKL(@"MESSAGES_ACTIVITY_REFRESH_INTERVAL_UNIT_PLURAL")
+                                                     singularLabel:SPKL(@"MESSAGES_ACTIVITY_REFRESH_INTERVAL_UNIT_SINGULAR")];
+    notifyCooldown.helpText = SPKL(@"MESSAGES_ACTIVITY_COOLDOWN_HELP");
+    notifyCooldown.enabledProvider = masterEnabled;
+
     SPKSetting *trackedUsers = [SPKSetting navigationCellWithTitle:SPKL(@"MESSAGES_ACTIVITY_TRACKED_USERS_TITLE")
                                                           subtitle:@""
                                                               icon:SPKSettingsIcon(@"users")
@@ -120,6 +135,7 @@ static NSArray *SPKActivityNotificationsSettingsSections(void) {
             notifyOffline,
             notifyTyping,
             notifyRead,
+            notifyCooldown,
         ],
                         nil),
         SPKTopicSection(@"", @[

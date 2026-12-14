@@ -20,10 +20,12 @@ NSNotificationName const UrstaThemeDidChangeNotification = @"UrstaThemeDidChange
 // tint (window, tab bar selection, navigation/tool bars, tab-bar buttons);
 // the secondary is used for the tab bar's unselected items, giving the
 // two-tone feel of a gradient. The optional purple gradient background
-// (below) paints only well-known UIKit surfaces -- window, root view, and
-// UITableView/UICollectionView backgrounds -- never guessed private
-// Instagram view structure, so opaque Instagram cells/headers still cover
-// it where Instagram paints its own background.
+// (below) paints only well-known UIKit surfaces -- the root view and
+// UITableView/UICollectionView backgrounds, never the window itself and
+// never guessed private Instagram view structure -- so opaque Instagram
+// cells/headers still cover it where Instagram paints its own background.
+// While the gradient is on, the bars switch to a purple background with
+// white/lavender items so text and icons stay readable on the purple.
 
 typedef struct {
     const char *identifier;
@@ -116,10 +118,19 @@ static NSString *const kUrstaThemeAppliedTint = @"appliedTint";
 static NSString *const kUrstaThemeOriginalUnselectedTint = @"originalUnselectedTint";
 static NSString *const kUrstaThemeAppliedUnselectedTint = @"appliedUnselectedTint";
 static NSString *const kUrstaThemeOriginalBackground = @"originalBackground";
-static NSString *const kUrstaThemeGradientLayer = @"gradientLayer";
+static NSString *const kUrstaThemeGradientContainer = @"gradientContainer";
 static NSString *const kUrstaThemeOriginalBackgroundView = @"originalBackgroundView";
 static NSString *const kUrstaThemeAppliedBackgroundView = @"appliedBackgroundView";
 static NSString *const kUrstaThemeGradientScope = @"gradientScope";
+// Bar appearances, keyed by appearance slot name (@"standardAppearance",
+// @"scrollEdgeAppearance", ...): originals hold UIBarAppearance or NSNull,
+// applied holds the exact appearance objects we installed.
+static NSString *const kUrstaThemeOriginalAppearances = @"originalAppearances";
+static NSString *const kUrstaThemeAppliedAppearances = @"appliedAppearances";
+// Custom Instagram tab bars (plain UIViews, no appearance API): their
+// backgroundColor, recorded/applied like everything else.
+static NSString *const kUrstaThemeOriginalBarBackground = @"originalBarBackground";
+static NSString *const kUrstaThemeAppliedBarBackground = @"appliedBarBackground";
 
 // Which option put a gradient on a view, so turning one option off removes
 // exactly its gradients and leaves the other's alone.
@@ -164,28 +175,87 @@ static void UrstaThemeTintView(UIView *view, UIColor *primary, UIColor *secondar
 
 // MARK: - Purple gradient background
 //
-// A CAGradientLayer inserted behind everything the view already draws
-// (sublayer 0), or -- for UITableView/UICollectionView, whose layer scrolls
-// with the content -- inside a container installed as the view's
-// backgroundView, which UIKit keeps fixed behind the cells. The view's own
-// backgroundColor is cleared so the gradient shows through, and the exact
-// original backgroundColor/backgroundView are recorded and restored on
-// removal, but only if the view still shows what we applied (Instagram may
-// have repainted meanwhile; its newer value wins).
+// RyukGram-style dark purple, top to bottom: #1a0533 -> #2e0a5a -> #4a1482.
+// The gradient lives in a dedicated container view, never as a bare layer
+// on the painted view: the container's layoutSubviews keeps the gradient
+// layer exactly filling its bounds, so rotation/resize cannot leave an
+// unpainted strip or a stale frame spilling outside the view (a bare
+// CAGradientLayer frame, and a layer inside an autoresizing container,
+// both stay at their initial size). For the root/thread view the container
+// is inserted as the bottom subview with layer zPosition -1000, so content
+// Instagram inserts later -- even at subview index 0 -- still draws above
+// it. For UITableView/UICollectionView, whose own layer scrolls with the
+// content, the container is installed as the backgroundView, which UIKit
+// keeps fixed behind the cells. The painted view's own backgroundColor is
+// cleared so the gradient shows through transparent areas; opaque cells
+// and headers are never touched and keep covering it.
+//
+// Restore contract (same as tints): the exact original backgroundColor /
+// backgroundView are recorded and written back on removal, but only while
+// the view still shows what we applied. If Instagram repainted meanwhile,
+// its newer value is adopted as the original on the next apply and wins
+// on removal.
+
+static UIColor *UrstaThemeBarBackgroundColor(BOOL isTabBar) {
+    // Lighter than the gradient's top so the bars read as raised purple
+    // surfaces over it: tab bar #43126e, navigation/tool bars #2b0a4d.
+    return isTabBar ? [UIColor colorWithRed:0.263 green:0.071 blue:0.431 alpha:1.0]
+                    : [UIColor colorWithRed:0.169 green:0.039 blue:0.302 alpha:1.0];
+}
+
+// Unselected tab items / secondary bar content on the purple bars.
+static UIColor *UrstaThemeBarSecondaryColor(void) {
+    return [UIColor colorWithRed:0.788 green:0.722 blue:0.961 alpha:1.0]; // #c9b8f5
+}
 
 static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
     CAGradientLayer *layer = [CAGradientLayer layer];
     layer.name = @"ursta.theme.gradient";
     layer.colors = @[
-        (__bridge id)[UIColor colorWithRed:0.102 green:0.020 blue:0.200 alpha:1.0].CGColor,
-        (__bridge id)[UIColor colorWithRed:0.180 green:0.039 blue:0.353 alpha:1.0].CGColor,
-        (__bridge id)[UIColor colorWithRed:0.290 green:0.078 blue:0.510 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.102 green:0.020 blue:0.200 alpha:1.0].CGColor, // #1a0533
+        (__bridge id)[UIColor colorWithRed:0.180 green:0.039 blue:0.353 alpha:1.0].CGColor, // #2e0a5a
+        (__bridge id)[UIColor colorWithRed:0.290 green:0.078 blue:0.510 alpha:1.0].CGColor, // #4a1482
     ];
     layer.locations = @[ @0.0, @0.55, @1.0 ];
-    layer.startPoint = CGPointMake(0.0, 0.0);
-    layer.endPoint = CGPointMake(1.0, 1.0);
+    layer.startPoint = CGPointMake(0.5, 0.0);
+    layer.endPoint = CGPointMake(0.5, 1.0);
+    layer.opaque = YES;
+    layer.needsDisplayOnBoundsChange = YES;
     return layer;
 }
+
+@interface UrstaThemeGradientContainerView : UIView
+@property (nonatomic, strong, readonly) CAGradientLayer *gradientLayer;
+@end
+
+@implementation UrstaThemeGradientContainerView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _gradientLayer = UrstaThemePurpleGradientLayer();
+        _gradientLayer.frame = self.bounds;
+        [self.layer addSublayer:_gradientLayer];
+        self.backgroundColor = [UIColor clearColor];
+        self.opaque = NO;
+        self.userInteractionEnabled = NO;
+        self.accessibilityElementsHidden = YES;
+        self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    }
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    // No implicit animation: the gradient must track bounds changes
+    // (rotation, split view, keyboard-driven resize) in the same frame.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.gradientLayer.frame = self.bounds;
+    [CATransaction commit];
+}
+
+@end
 
 static BOOL UrstaThemeIsScrollSurface(UIView *view) {
     return [view isKindOfClass:[UITableView class]] || [view isKindOfClass:[UICollectionView class]];
@@ -194,86 +264,269 @@ static BOOL UrstaThemeIsScrollSurface(UIView *view) {
 static void UrstaThemeApplyGradient(UIView *view, NSUInteger scope) {
     NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
     state[kUrstaThemeGradientScope] = @(scope);
-    if (!state[kUrstaThemeOriginalBackground]) {
+    UrstaThemeGradientContainerView *container = state[kUrstaThemeGradientContainer];
+    if (!container) {
+        if (!state[kUrstaThemeOriginalBackground]) {
+            state[kUrstaThemeOriginalBackground] = view.backgroundColor ?: (id)[NSNull null];
+        }
+        container = [[UrstaThemeGradientContainerView alloc] initWithFrame:view.bounds];
+        state[kUrstaThemeGradientContainer] = container;
+    } else if (![view.backgroundColor isEqual:[UIColor clearColor]]) {
+        // We left this view clear; anything else (a color, or nil) is
+        // Instagram repainting meanwhile. Adopt it as the value to
+        // restore instead of clobbering it with the stale original.
         state[kUrstaThemeOriginalBackground] = view.backgroundColor ?: (id)[NSNull null];
     }
-    CAGradientLayer *layer = state[kUrstaThemeGradientLayer];
-    if (!layer) {
-        layer = UrstaThemePurpleGradientLayer();
-        state[kUrstaThemeGradientLayer] = layer;
-        if (UrstaThemeIsScrollSurface(view)) {
-            UIView *container = [[UIView alloc] initWithFrame:view.bounds];
-            container.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-            container.userInteractionEnabled = NO;
-            layer.frame = container.bounds;
-            [container.layer addSublayer:layer];
-            if ([view isKindOfClass:[UITableView class]]) {
-                UITableView *table = (UITableView *)view;
-                state[kUrstaThemeOriginalBackgroundView] = table.backgroundView ?: (id)[NSNull null];
-                state[kUrstaThemeAppliedBackgroundView] = container;
-                table.backgroundView = container;
-            } else {
-                UICollectionView *collection = (UICollectionView *)view;
-                state[kUrstaThemeOriginalBackgroundView] = collection.backgroundView ?: (id)[NSNull null];
-                state[kUrstaThemeAppliedBackgroundView] = container;
-                collection.backgroundView = container;
-            }
-        } else {
-            layer.frame = view.bounds;
-            layer.zPosition = -1000.0;
-            [view.layer insertSublayer:layer atIndex:0];
+    // A container of ours that is not the recorded one can only be a
+    // leftover; two stacked gradients would double-paint and the stray
+    // could outlive the theme. Remove it, never stack.
+    for (UIView *subview in [view.subviews copy]) {
+        if (subview != container &&
+            [subview isKindOfClass:[UrstaThemeGradientContainerView class]]) {
+            [subview removeFromSuperview];
         }
-    } else if (!UrstaThemeIsScrollSurface(view)) {
-        layer.frame = view.bounds;
+    }
+    if (UrstaThemeIsScrollSurface(view)) {
+        UIView *currentBackgroundView = [view isKindOfClass:[UITableView class]]
+                                            ? ((UITableView *)view).backgroundView
+                                            : ((UICollectionView *)view).backgroundView;
+        if (currentBackgroundView != container) {
+            // First install, or Instagram replaced the backgroundView
+            // while the theme was on: whatever is there now is the value
+            // to restore, then the gradient goes back behind the cells.
+            state[kUrstaThemeOriginalBackgroundView] = currentBackgroundView ?: (id)[NSNull null];
+            state[kUrstaThemeAppliedBackgroundView] = container;
+            container.frame = view.bounds;
+            if ([view isKindOfClass:[UITableView class]]) {
+                ((UITableView *)view).backgroundView = container;
+            } else {
+                ((UICollectionView *)view).backgroundView = container;
+            }
+        }
+    } else {
+        if (container.superview != view) {
+            [view insertSubview:container atIndex:0];
+        }
+        container.frame = view.bounds;
+        // Behind every sibling regardless of insertion order, so content
+        // Instagram inserts at index 0 later is never covered.
+        container.layer.zPosition = -1000.0;
     }
     view.backgroundColor = [UIColor clearColor];
 }
 
 static void UrstaThemeRemoveGradient(UIView *view) {
     NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
-    CAGradientLayer *layer = state[kUrstaThemeGradientLayer];
-    if (!layer) {
+    if (!state) {
         return;
     }
-    [layer removeFromSuperlayer];
-    UIView *appliedBackgroundView = state[kUrstaThemeAppliedBackgroundView];
-    if (appliedBackgroundView) {
-        id original = state[kUrstaThemeOriginalBackgroundView];
-        UIView *restore = [original isKindOfClass:[UIView class]] ? original : nil;
-        if ([view isKindOfClass:[UITableView class]] &&
-            ((UITableView *)view).backgroundView == appliedBackgroundView) {
-            ((UITableView *)view).backgroundView = restore;
-        } else if ([view isKindOfClass:[UICollectionView class]] &&
-                   ((UICollectionView *)view).backgroundView == appliedBackgroundView) {
-            ((UICollectionView *)view).backgroundView = restore;
+    UrstaThemeGradientContainerView *container = state[kUrstaThemeGradientContainer];
+    if (container) {
+        UIView *appliedBackgroundView = state[kUrstaThemeAppliedBackgroundView];
+        if (appliedBackgroundView) {
+            id original = state[kUrstaThemeOriginalBackgroundView];
+            UIView *restore = [original isKindOfClass:[UIView class]] ? original : nil;
+            if ([view isKindOfClass:[UITableView class]] &&
+                ((UITableView *)view).backgroundView == appliedBackgroundView) {
+                ((UITableView *)view).backgroundView = restore;
+            } else if ([view isKindOfClass:[UICollectionView class]] &&
+                       ((UICollectionView *)view).backgroundView == appliedBackgroundView) {
+                ((UICollectionView *)view).backgroundView = restore;
+            }
         }
+        // Covers the root/thread container and any scroll container
+        // Instagram detached from the backgroundView slot.
+        [container removeFromSuperview];
     }
-    if (!view.backgroundColor || [view.backgroundColor isEqual:[UIColor clearColor]]) {
+    // Restore the background only while the view still shows the clear
+    // color we applied; a repaint by Instagram (including nil) wins.
+    if ([view.backgroundColor isEqual:[UIColor clearColor]] &&
+        state[kUrstaThemeOriginalBackground]) {
         id original = state[kUrstaThemeOriginalBackground];
         view.backgroundColor = [original isKindOfClass:[UIColor class]] ? original : nil;
     }
-    [state removeObjectForKey:kUrstaThemeGradientLayer];
+    [state removeObjectForKey:kUrstaThemeGradientContainer];
     [state removeObjectForKey:kUrstaThemeOriginalBackground];
     [state removeObjectForKey:kUrstaThemeOriginalBackgroundView];
     [state removeObjectForKey:kUrstaThemeAppliedBackgroundView];
     [state removeObjectForKey:kUrstaThemeGradientScope];
 }
 
+// MARK: - Purple bar backgrounds
+//
+// Only well-known UIKit bars, only while the main gradient is on: an
+// opaque purple appearance (lighter than the gradient top) with white
+// titles/selected items and lavender unselected items. This is the one
+// place "lighter purple cards/buttons" is safe -- cells and content
+// buttons are Instagram's and are never painted. If Instagram drives a
+// bar through a per-view-controller appearance (navigationItem /
+// tabBarItem), that bar simply keeps Instagram's look; nothing here
+// guesses at it. Instagram's custom tab bar is handled separately below.
+//
+// Same restore contract as tints: originals recorded once, a newer
+// appearance installed by Instagram is adopted as the original on the
+// next apply and is never overwritten on removal.
+
+static NSArray<NSString *> *UrstaThemeBarAppearanceSlots(UIView *view) {
+    if ([view isKindOfClass:[UITabBar class]]) {
+        return @[ @"standardAppearance", @"scrollEdgeAppearance" ];
+    }
+    // UINavigationBar / UIToolbar.
+    return @[ @"standardAppearance", @"compactAppearance",
+              @"scrollEdgeAppearance", @"compactScrollEdgeAppearance" ];
+}
+
+static UIBarAppearance *UrstaThemePurpleBarAppearance(UIView *view) {
+    BOOL isTabBar = [view isKindOfClass:[UITabBar class]];
+    Class appearanceClass = isTabBar ? [UITabBarAppearance class]
+                            : [view isKindOfClass:[UINavigationBar class]]
+                                  ? [UINavigationBarAppearance class]
+                                  : [UIToolbarAppearance class];
+    UIBarAppearance *appearance = [[appearanceClass alloc] init];
+    [appearance configureWithOpaqueBackground];
+    appearance.backgroundColor = UrstaThemeBarBackgroundColor(isTabBar);
+    appearance.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+    if (isTabBar) {
+        UITabBarAppearance *tabAppearance = (UITabBarAppearance *)appearance;
+        for (UITabBarItemAppearance *itemAppearance in @[
+                 tabAppearance.stackedLayoutAppearance,
+                 tabAppearance.inlineLayoutAppearance,
+                 tabAppearance.compactInlineLayoutAppearance,
+             ]) {
+            itemAppearance.normal.iconColor = UrstaThemeBarSecondaryColor();
+            itemAppearance.normal.titleTextAttributes =
+                @{NSForegroundColorAttributeName : UrstaThemeBarSecondaryColor()};
+            itemAppearance.selected.iconColor = [UIColor whiteColor];
+            itemAppearance.selected.titleTextAttributes =
+                @{NSForegroundColorAttributeName : [UIColor whiteColor]};
+        }
+    } else if ([view isKindOfClass:[UINavigationBar class]]) {
+        UINavigationBarAppearance *navAppearance = (UINavigationBarAppearance *)appearance;
+        navAppearance.titleTextAttributes =
+            @{NSForegroundColorAttributeName : [UIColor whiteColor]};
+        navAppearance.largeTitleTextAttributes =
+            @{NSForegroundColorAttributeName : [UIColor whiteColor]};
+    }
+    return appearance;
+}
+
+static void UrstaThemeApplyBarBackground(UIView *view) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
+    NSMutableDictionary *originals = state[kUrstaThemeOriginalAppearances];
+    NSMutableDictionary *applied = state[kUrstaThemeAppliedAppearances];
+    if (!originals) {
+        originals = [NSMutableDictionary dictionary];
+        state[kUrstaThemeOriginalAppearances] = originals;
+    }
+    if (!applied) {
+        applied = [NSMutableDictionary dictionary];
+        state[kUrstaThemeAppliedAppearances] = applied;
+    }
+    for (NSString *slot in UrstaThemeBarAppearanceSlots(view)) {
+        id current = [view valueForKey:slot];
+        if (current && current == applied[slot]) {
+            continue; // Already showing our appearance; nothing to redo.
+        }
+        // First install, or Instagram installed a newer appearance:
+        // whatever is there now is the value to restore.
+        originals[slot] = current ?: (id)[NSNull null];
+        UIBarAppearance *appearance = UrstaThemePurpleBarAppearance(view);
+        applied[slot] = appearance;
+        [view setValue:appearance forKey:slot];
+    }
+}
+
+static void UrstaThemeRemoveBarBackground(UIView *view) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
+    NSMutableDictionary *applied = state[kUrstaThemeAppliedAppearances];
+    if (!applied) {
+        return;
+    }
+    NSMutableDictionary *originals = state[kUrstaThemeOriginalAppearances];
+    for (NSString *slot in UrstaThemeBarAppearanceSlots(view)) {
+        if ([view valueForKey:slot] == applied[slot]) {
+            id original = originals[slot];
+            [view setValue:([original isKindOfClass:[UIBarAppearance class]] ? original : nil)
+                    forKey:slot];
+        }
+        // Otherwise Instagram replaced the appearance meanwhile; its
+        // newer value wins and is left alone.
+    }
+    [state removeObjectForKey:kUrstaThemeOriginalAppearances];
+    [state removeObjectForKey:kUrstaThemeAppliedAppearances];
+}
+
+// Instagram's tab bar is a custom UIView (IGTabBar / the iOS 26 Liquid
+// Glass bar, both declared in InstagramHeaders.h), not a UITabBar, so the
+// appearance above cannot paint it. Its backgroundColor can: a view's
+// backgroundColor always draws behind its subviews, so this cannot cover
+// the buttons -- worst case Instagram's own opaque background subview
+// covers the purple and the bar keeps its look, best case the purple
+// shows through a translucent/material background. Bar-sized bounds only,
+// so a same-class view reused as a full-screen container is never painted.
+static BOOL UrstaThemeIsCustomTabBar(UIView *view, NSArray<Class> *tabBarClasses) {
+    if (view.bounds.size.height <= 0.0 || view.bounds.size.height > 160.0 ||
+        view.bounds.size.width < view.bounds.size.height) {
+        return NO;
+    }
+    for (Class tabBarClass in tabBarClasses) {
+        if ([view isKindOfClass:tabBarClass]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static void UrstaThemeApplyCustomTabBarBackground(UIView *view) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
+    UIColor *purple = UrstaThemeBarBackgroundColor(YES);
+    if ([view.backgroundColor isEqual:purple] &&
+        state[kUrstaThemeAppliedBarBackground]) {
+        return;
+    }
+    // First install, or Instagram repainted meanwhile: current wins as
+    // the value to restore.
+    state[kUrstaThemeOriginalBarBackground] = view.backgroundColor ?: (id)[NSNull null];
+    state[kUrstaThemeAppliedBarBackground] = purple;
+    view.backgroundColor = purple;
+}
+
+static void UrstaThemeRemoveCustomTabBarBackground(UIView *view) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
+    UIColor *applied = state[kUrstaThemeAppliedBarBackground];
+    if (!applied) {
+        return;
+    }
+    if ([view.backgroundColor isEqual:applied]) {
+        id original = state[kUrstaThemeOriginalBarBackground];
+        view.backgroundColor = [original isKindOfClass:[UIColor class]] ? original : nil;
+    }
+    [state removeObjectForKey:kUrstaThemeOriginalBarBackground];
+    [state removeObjectForKey:kUrstaThemeAppliedBarBackground];
+}
+
 static void UrstaThemeRestoreView(UIView *view) {
     UrstaThemeRemoveGradient(view);
+    UrstaThemeRemoveBarBackground(view);
+    UrstaThemeRemoveCustomTabBarBackground(view);
     NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
     if (!state) {
         return;
     }
+    // Only write an original back over the exact color we applied. A view
+    // we never tinted (gradient-only state) or one Instagram recolored
+    // meanwhile keeps its current tint -- restoring there would clobber
+    // Instagram's newer color with a stale captured one.
     UIColor *applied = state[kUrstaThemeAppliedTint];
-    if (!applied || [view.tintColor isEqual:applied]) {
+    if (applied && [view.tintColor isEqual:applied]) {
         id original = state[kUrstaThemeOriginalTint];
         view.tintColor = [original isKindOfClass:[UIColor class]] ? original : nil;
     }
     if ([view isKindOfClass:[UITabBar class]]) {
         UITabBar *tabBar = (UITabBar *)view;
         UIColor *appliedUnselected = state[kUrstaThemeAppliedUnselectedTint];
-        if (!appliedUnselected || [tabBar.unselectedItemTintColor isEqual:appliedUnselected]) {
+        if (appliedUnselected &&
+            [tabBar.unselectedItemTintColor isEqual:appliedUnselected]) {
             id original = state[kUrstaThemeOriginalUnselectedTint];
             tabBar.unselectedItemTintColor = [original isKindOfClass:[UIColor class]] ? original : nil;
         }
@@ -311,40 +564,108 @@ static BOOL UrstaThemeViewIsThreadRoot(UIView *view, Class threadClass) {
            ((UIViewController *)responder).view == view;
 }
 
-// Our own settings surfaces stay unpainted so they remain readable.
+// Our own settings surfaces stay unpainted so they remain readable. The
+// nearest view controller alone is not enough: a scroll surface inside
+// settings may report the navigation controller, so every ancestor up to
+// the window is checked. A presented settings hierarchy is a separate
+// branch, so this cannot exclude Instagram surfaces underneath it.
 static BOOL UrstaThemeViewIsOwnSettings(UIView *view) {
-    UIViewController *nearest = [SPKUtils nearestViewControllerForView:view];
-    return [NSStringFromClass([nearest class]) hasPrefix:@"SPK"];
+    for (UIView *ancestor = view; ancestor && ![ancestor isKindOfClass:[UIWindow class]];
+         ancestor = ancestor.superview) {
+        if ([NSStringFromClass([ancestor class]) hasPrefix:@"SPK"]) {
+            return YES;
+        }
+        UIViewController *nearest = [SPKUtils nearestViewControllerForView:ancestor];
+        if ([NSStringFromClass([nearest class]) hasPrefix:@"SPK"]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+// Surfaces the gradient must never paint: our own settings, and system
+// sheets/pickers (share sheet, photo picker, ...) whose tables and
+// collections would otherwise turn purple with system-colored text on
+// top. Instagram's own controllers are IG-prefixed and unaffected.
+static BOOL UrstaThemeViewIsExcludedSurface(UIView *view) {
+    if (UrstaThemeViewIsOwnSettings(view)) {
+        return YES;
+    }
+    NSString *nearestClass = NSStringFromClass(
+        [[SPKUtils nearestViewControllerForView:view] class]);
+    return [nearestClass hasPrefix:@"UI"] || [nearestClass hasPrefix:@"_UI"] ||
+           [nearestClass hasPrefix:@"PH"];
 }
 
 // Iterative walk (feed hierarchies are deep). Only the window itself and
 // known UIKit bars / Instagram's tab-bar buttons are tinted; everything else
 // inherits the window tint where Instagram left its own tint unset. The
-// gradient, when on, additionally paints the window, the root view and
-// table/collection backgrounds; the chat theme paints the DM thread's root
-// view and its table/collection backgrounds and tints the thread/composer.
+// gradient, when on, additionally paints the root view and
+// table/collection backgrounds (never the window) and gives the bars a
+// purple background with white/lavender items; the chat theme paints the
+// DM thread's root view and its table/collection backgrounds and tints
+// the thread/composer white/lavender on the purple.
 static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor *secondary,
-                                    Class tabButtonClass, Class threadClass, Class composerClass,
+                                    Class tabButtonClass, NSArray<Class> *tabBarClasses,
+                                    Class threadClass, Class composerClass,
                                     BOOL gradientOn, BOOL chatOn) {
     UrstaThemeTintView(window, primary, secondary);
     // Never paint the window itself: its layer sits above the root view's
     // content in Instagram's hierarchy and would cover the whole UI.
     UrstaThemeRemoveGradient(window);
     UIView *rootView = window.rootViewController.view;
+    // On the purple bars/gradient a preset accent can be unreadable
+    // (violet on purple), so bars and chat surfaces use white selected /
+    // lavender unselected while their gradient is on. The window tint --
+    // and with it content buttons -- keeps the preset accent.
+    UIColor *barPrimary = gradientOn ? [UIColor whiteColor] : primary;
+    UIColor *barSecondary = gradientOn ? UrstaThemeBarSecondaryColor() : secondary;
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:window];
     while (stack.count > 0) {
         UIView *view = stack.lastObject;
         [stack removeLastObject];
         if (view != window) {
             BOOL isThreadRoot = chatOn && UrstaThemeViewIsThreadRoot(view, threadClass);
-            if ([view isKindOfClass:[UITabBar class]] ||
-                [view isKindOfClass:[UINavigationBar class]] ||
-                [view isKindOfClass:[UIToolbar class]] ||
-                (tabButtonClass && [view isKindOfClass:tabButtonClass]) ||
-                isThreadRoot ||
-                (chatOn && composerClass && [view isKindOfClass:composerClass] &&
-                 UrstaThemeViewIsInThread(view, threadClass))) {
-                UrstaThemeTintView(view, primary, secondary);
+            BOOL isBar = [view isKindOfClass:[UITabBar class]] ||
+                         [view isKindOfClass:[UINavigationBar class]] ||
+                         [view isKindOfClass:[UIToolbar class]];
+            BOOL isTabButton = tabButtonClass && [view isKindOfClass:tabButtonClass];
+            BOOL isCustomTabBar = UrstaThemeIsCustomTabBar(view, tabBarClasses);
+            BOOL isComposer = chatOn && composerClass &&
+                              [view isKindOfClass:composerClass] &&
+                              UrstaThemeViewIsInThread(view, threadClass);
+            // Own settings bars are not painted purple, so they also keep
+            // the preset tint -- white on their unpainted background
+            // would make their buttons invisible.
+            BOOL ownSettingsBar = (isBar || isTabButton || isCustomTabBar) &&
+                                  UrstaThemeViewIsOwnSettings(view);
+            if (isBar || isTabButton || isCustomTabBar) {
+                UrstaThemeTintView(view,
+                                   ownSettingsBar ? primary : barPrimary,
+                                   ownSettingsBar ? secondary : barSecondary);
+            } else if (isThreadRoot || isComposer) {
+                UrstaThemeTintView(view, [UIColor whiteColor],
+                                   UrstaThemeBarSecondaryColor());
+            }
+            if (isBar || isCustomTabBar) {
+                // Own settings bars keep Instagram's/our own background;
+                // every other bar is purple exactly while the main
+                // gradient is on, and restored the moment it turns off.
+                BOOL paintBar = gradientOn && !ownSettingsBar;
+                if (isBar) {
+                    if (paintBar) {
+                        UrstaThemeApplyBarBackground(view);
+                    } else {
+                        UrstaThemeRemoveBarBackground(view);
+                    }
+                }
+                if (isCustomTabBar) {
+                    if (paintBar) {
+                        UrstaThemeApplyCustomTabBarBackground(view);
+                    } else {
+                        UrstaThemeRemoveCustomTabBarBackground(view);
+                    }
+                }
             }
             BOOL isScrollSurface = UrstaThemeIsScrollSurface(view);
             if (view == rootView || isScrollSurface || isThreadRoot) {
@@ -359,7 +680,7 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
                 }
                 BOOL desired = ((gradientOn && (scope & UrstaThemeGradientScopeMain)) ||
                                 (chatOn && (scope & UrstaThemeGradientScopeChat))) &&
-                               !UrstaThemeViewIsOwnSettings(view);
+                               !UrstaThemeViewIsExcludedSurface(view);
                 if (desired) {
                     UrstaThemeApplyGradient(view, scope);
                 } else {
@@ -383,11 +704,16 @@ static void UrstaThemeApplyOnMainQueue(void) {
     UIColor *secondary = UrstaThemeSecondaryColor(preset);
     BOOL gradientOn = [SPKUtils getBoolPref:kUrstaThemeGradientKey];
     BOOL chatOn = [SPKUtils getBoolPref:kUrstaThemeChatKey];
-    // Gradients on views no longer in a window (discarded screens) cannot be
-    // reached by the walk; drop the ones whose option just turned off.
+    // Gradients/bar backgrounds on views no longer in a window (discarded
+    // screens) cannot be reached by the walk; drop the ones whose option
+    // just turned off so a reused view cannot resurface still painted.
     for (UIView *view in UrstaThemeTintedViews().allObjects) {
         NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
-        if (!state[kUrstaThemeGradientLayer]) {
+        if (!gradientOn) {
+            UrstaThemeRemoveBarBackground(view);
+            UrstaThemeRemoveCustomTabBarBackground(view);
+        }
+        if (!state[kUrstaThemeGradientContainer]) {
             continue;
         }
         NSUInteger scope = [state[kUrstaThemeGradientScope] unsignedIntegerValue];
@@ -401,6 +727,16 @@ static void UrstaThemeApplyOnMainQueue(void) {
     // classes, tab buttons fall back to inheriting the window tint and the
     // chat theme does not apply.
     Class tabButtonClass = objc_getClass("IGTabBarButton");
+    // Custom tab-bar implementations declared in InstagramHeaders.h;
+    // resolved by name and nil-checked like the rest.
+    NSMutableArray<Class> *tabBarClasses = [NSMutableArray array];
+    for (NSString *name in @[ @"IGTabBar", @"IGLiquidGlassInteractiveTabBar",
+                              @"IGNativeTabBar" ]) {
+        Class tabBarClass = NSClassFromString(name);
+        if (tabBarClass) {
+            [tabBarClasses addObject:tabBarClass];
+        }
+    }
     Class threadClass = NSClassFromString(@"IGDirectThreadViewController");
     Class composerClass = objc_getClass("IGDirectComposer");
     for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
@@ -409,7 +745,8 @@ static void UrstaThemeApplyOnMainQueue(void) {
         }
         for (UIWindow *window in ((UIWindowScene *)scene).windows) {
             UrstaThemeApplyToWindow(window, primary, secondary, tabButtonClass,
-                                    threadClass, composerClass, gradientOn, chatOn);
+                                    tabBarClasses, threadClass, composerClass,
+                                    gradientOn, chatOn);
         }
     }
     SPKLog(@"UrstaTheme", @"Applied preset %s gradient=%d chat=%d",

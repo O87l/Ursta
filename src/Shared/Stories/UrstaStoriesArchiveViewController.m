@@ -77,7 +77,12 @@
 - (void)reloadViewers {
     NSDictionary *entry = [UrstaStoriesArchiveStore archivedStoryForMediaID:self.row.mediaID];
     id viewers = entry[@"viewers"];
-    self.allViewers = [viewers isKindOfClass:[NSArray class]] ? viewers : @[];
+    // Viewer saving off means identities are not kept/shown, even if an
+    // older archive file still contains some.
+    self.allViewers = ([UrstaStoriesArchiveStore savesViewers] &&
+                       [viewers isKindOfClass:[NSArray class]])
+                          ? viewers
+                          : @[];
     [self applySearch];
 }
 
@@ -264,7 +269,20 @@
     NSString *currentUsername = [SPKUtils currentUserIdentity][@"username"];
     if (currentPK.length || currentUsername.length) {
         NSFetchRequest *request = [NSFetchRequest fetchRequestWithEntityName:@"SPKGalleryFile"];
-        request.predicate = [NSPredicate predicateWithFormat:@"source == %d", (int)SPKGallerySourceStories];
+        // Scope the fetch to the current account in the predicate instead
+        // of loading every account's story files and filtering in memory.
+        NSMutableArray<NSPredicate *> *ownPredicates = [NSMutableArray array];
+        if (currentPK.length)
+            [ownPredicates addObject:[NSPredicate predicateWithFormat:@"sourceUserPK == %@", currentPK]];
+        if (currentUsername.length)
+            // LIKE[c] is the case-insensitive form Core Data's SQLite store
+            // supports; "_" in a username acts as a wildcard, so this may
+            // fetch a few extra rows — the exact own-check below filters.
+            [ownPredicates addObject:[NSPredicate predicateWithFormat:@"sourceUsername LIKE[c] %@", currentUsername]];
+        request.predicate = [NSCompoundPredicate andPredicateWithSubpredicates:@[
+            [NSPredicate predicateWithFormat:@"source == %d", (int)SPKGallerySourceStories],
+            [NSCompoundPredicate orPredicateWithSubpredicates:ownPredicates],
+        ]];
         request.sortDescriptors = @[ [NSSortDescriptor sortDescriptorWithKey:@"dateAdded" ascending:NO] ];
         NSArray<SPKGalleryFile *> *files =
             [[SPKGalleryCoreDataStack shared].viewContext executeFetchRequest:request error:nil] ?: @[];
@@ -283,12 +301,16 @@
                 row.totalViewers = -1;
                 byMediaID[mediaID] = row;
             }
-            if (!row.galleryFile)
+            if (!row.galleryFile) {
                 row.galleryFile = file;
-            // The gallery save date is the closest thing to the story's own
-            // date we have; prefer it over the first-archive fetch date.
-            if (file.dateAdded)
-                row.date = file.dateAdded;
+                // The gallery save date is the closest thing to the story's
+                // own date we have; prefer it over the first-archive fetch
+                // date. Files arrive newest-first, so only the first file
+                // for a story sets the date — later (older) duplicates must
+                // not overwrite it.
+                if (file.dateAdded)
+                    row.date = file.dateAdded;
+            }
         }
     }
 
@@ -397,6 +419,9 @@
     trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.row >= (NSInteger)self.rows.count || !self.rows[indexPath.row].hasArchiveEntry)
         return nil;
+    // Capture the media id now: rows can change before the handler runs,
+    // and indexing them then could delete the wrong story or crash.
+    NSString *mediaID = self.rows[indexPath.row].mediaID;
     __weak typeof(self) weakSelf = self;
     UIContextualAction *delete =
         [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
@@ -405,7 +430,7 @@
                                                         __unused UIView *sourceView,
                                                         void (^completion)(BOOL)) {
                                                   [UrstaStoriesArchiveStore
-                                                      deleteArchivedStoryForMediaID:weakSelf.rows[indexPath.row].mediaID];
+                                                      deleteArchivedStoryForMediaID:mediaID];
                                                   [weakSelf reloadRows];
                                                   completion(YES);
                                               }];
