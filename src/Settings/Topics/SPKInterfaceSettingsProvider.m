@@ -77,7 +77,7 @@
             }),
             ({
                 SPKSetting *bg = [SPKSetting buttonCellWithTitle:SPKL(@"URSTA_THEME_BG_IMAGE_TITLE")
-                                                       subtitle:UrstaThemeHasBackgroundImage() ? SPKL(@"URSTA_THEME_BG_IMAGE_SET") : nil
+                                                       subtitle:UrstaThemeHasBackgroundImage() ? SPKL(@"URSTA_THEME_BG_IMAGE_SET") : @""
                                                            icon:SPKSettingsSystemIcon(@"photo", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                          action:^{ UrstaThemePickBackgroundImage(); }];
                 bg.helpText = SPKL(@"URSTA_THEME_BG_IMAGE_HELP");
@@ -85,7 +85,7 @@
             }),
             ({
                 SPKSetting *dim = [SPKSetting stepperCellWithTitle:SPKL(@"URSTA_THEME_BG_DIM_TITLE")
-                                                         subtitle:nil
+                                                         subtitle:@""
                                                              icon:SPKSettingsSystemIcon(@"circle.lefthalf.filled", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                       defaultsKey:kUrstaThemeBackgroundDimKey
                                                               min:0 max:90 step:5
@@ -96,7 +96,7 @@
             }),
             ({
                 SPKSetting *remove = [SPKSetting buttonCellWithTitle:SPKL(@"URSTA_THEME_BG_REMOVE_TITLE")
-                                                           subtitle:nil
+                                                           subtitle:@""
                                                                icon:SPKSettingsSystemIcon(@"trash", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                              action:^{ UrstaThemeRemoveBackgroundImage(); }];
                 remove;
@@ -105,7 +105,7 @@
                         nil),
         SPKTopicSection(SPKL(@"INTERFACE_NOTIFICATIONS_HEADER"), @[
             SPKSettingWithHelp([SPKSetting navigationCellWithTitle:SPKL(@"INTERFACE_NOTIFICATIONS_HEADER")
-                                           subtitle:nil
+                                           subtitle:@""
                                                icon:SPKSettingsIcon(@"notification")
                                         navSections:[SPKNotificationSettingsProvider sections]],
                                SPKL(@"INTERFACE_NOTIFICATIONS_HELP"))
@@ -113,7 +113,7 @@
                         nil),
         SPKTopicSection(SPKL(@"INTERFACE_TABS_HEADER"), @[
             SPKSettingWithHelp([SPKSetting navigationCellWithTitle:SPKL(@"INTERFACE_TABS_TAB_EDITOR_TITLE")
-                                           subtitle:nil
+                                           subtitle:@""
                                                icon:SPKSettingsIcon(@"edit")
                                      viewController:[[SPKTabEditorViewController alloc] init]],
                                SPKL(@"INTERFACE_TABS_TAB_EDITOR_HELP")),
@@ -122,7 +122,7 @@
         SPKTopicSection(SPKL(@"INTERFACE_APPEARANCE_HEADER"), @[
             ({
                 SPKSetting *appFont = [SPKSetting navigationCellWithTitle:SPKL(@"FONT_APP_FONT_TITLE")
-                                                                 subtitle:nil
+                                                                 subtitle:@""
                                                                      icon:SPKSettingsIcon(@"text")
                                                            viewController:[[SPKFontPickerViewController alloc] init]];
                 appFont.accessoryTextProvider = ^NSString * {
