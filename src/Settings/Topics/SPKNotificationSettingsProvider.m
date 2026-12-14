@@ -1,5 +1,6 @@
 #import "SPKStrings.h"
 #import "SPKNotificationSettingsProvider.h"
+#import "../../Features/General/UrstaNotificationHistory.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 #import "../SPKPreferenceAvailability.h"
@@ -67,6 +68,25 @@
 
 + (NSArray *)sections {
     NSMutableArray *sections = [NSMutableArray arrayWithArray:@[
+        SPKTopicSection(SPKL(@"URSTA_NOTIF_HISTORY_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_NOTIF_HISTORY_ENABLED_TITLE")
+                                                          icon:SPKSettingsIcon(@"notifications")
+                                                   defaultsKey:@"ursta_notification_history_enabled"],
+                               SPKL(@"URSTA_NOTIF_HISTORY_ENABLED_HELP")),
+            ({
+                SPKSetting *history = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_NOTIF_HISTORY_TITLE")
+                                                                 subtitle:@""
+                                                                     icon:SPKSettingsIcon(@"logs")
+                                                           viewController:[[UrstaNotificationHistoryViewController alloc] init]];
+                history.accessoryTextProvider = ^NSString * {
+                    return [NSString stringWithFormat:@"%lu",
+                                                      (unsigned long)[UrstaNotificationHistoryStore entryCount]];
+                };
+                history.helpText = SPKL(@"URSTA_NOTIF_HISTORY_BROWSE_HELP");
+                history;
+            })
+        ],
+                        nil),
         SPKTopicSection(SPKL(@"NOTIFICATION_APPEARANCE_HEADER"), @[
             [SPKSetting switchCellWithTitle:SPKL(@"NOTIFICATION_APPEARANCE_GLOW_TITLE")
                                    subtitle:SPKL(@"NOTIFICATION_APPEARANCE_SHOW_GLOW_EFFECT_AROUND_NOTIFICATIONS_SUBTITLE")

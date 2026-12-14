@@ -13,6 +13,7 @@
 #import "../../Tweak.h"
 #import "../../Utils.h"
 #import "DeletedMessagesLog/SPKDeletedMessagesViewController.h"
+#import "UrstaPerChatSettings.h"
 #import "MessageSeenButtons.h"
 #import "../../App/SPKPerfMeter.h"
 
@@ -47,7 +48,8 @@ static inline BOOL SPKDirectManualSeenRulesEnabled(void) {
 static inline BOOL SPKDirectSeenHooksNeeded(void) {
     return SPKDirectManualSeenRulesEnabled() ||
            [SPKUtils getBoolPref:@"msgs_manual_visual_seen"] ||
-           [SPKUtils getBoolPref:@"msgs_advance_visual_on_seen"];
+           [SPKUtils getBoolPref:@"msgs_advance_visual_on_seen"] ||
+           [UrstaPerChatSettingsStore hasSeenOverride];
 }
 static inline BOOL SPKAutoSeenOnSendEnabled(void) {
     return SPKDirectManualSeenRulesEnabled() && [SPKUtils getBoolPref:@"msgs_seen_on_send"];
@@ -437,6 +439,20 @@ static NSArray<UIMenuElement *> *SPKDirectSeenButtonMenuChildren(id source) {
                                                          SPKPresencePresentChatRuleToggle(context);
                                                      }];
         [children addObject:presenceAction];
+    }
+
+    if (context.threadId.length > 0) {
+        NSDictionary *threadEntry = SPKDirectThreadEntryFromContext(context);
+        UIAction *perChatAction = [UIAction actionWithTitle:SPKL(@"URSTA_PER_CHAT_TITLE")
+                                                      image:[SPKAssetUtils menuIconNamed:@"settings"]
+                                                 identifier:nil
+                                                    handler:^(__unused UIAction *action) {
+                                                        UrstaPerChatDetailViewController *detail =
+                                                            [[UrstaPerChatDetailViewController alloc]
+                                                                initWithThreadEntry:threadEntry];
+                                                        [SPKUtils presentViewControllerInSheet:detail];
+                                                    }];
+        [children addObject:perChatAction];
     }
 
     UIImage *logImage = [SPKAssetUtils menuIconNamed:@"channels"];
@@ -1499,7 +1515,8 @@ if (SPKMarkDirectThreadMessagesAsSeen(self)) {
 %end
 
 void SPKInstallMessageSeenButtonHooksIfNeeded(void) {
-    if (!SPKDirectManualSeenRulesEnabled() && ![SPKUtils getBoolPref:@"msgs_hide_reels_blend"])
+    if (!SPKDirectManualSeenRulesEnabled() && ![SPKUtils getBoolPref:@"msgs_hide_reels_blend"]
+        && ![UrstaPerChatSettingsStore hasSeenOverride])
         return;
 
     static dispatch_once_t onceToken;

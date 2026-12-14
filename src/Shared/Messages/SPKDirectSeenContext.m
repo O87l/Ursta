@@ -9,6 +9,7 @@
 #import "../../Shared/UI/SPKIGAlertPresenter.h"
 #import "../../Shared/UI/SPKMediaChrome.h"
 #import "../../Shared/UI/SPKUserListViewController.h"
+#import "../../Features/Messages/UrstaPerChatSettings.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 #import "SPKDirectUserResolver.h"
@@ -1070,6 +1071,13 @@ static NSString *SPKDirectManualSeenListHelpText(BOOL manualSeenEnabled) {
 }
 
 BOOL SPKDirectManualSeenAppliesToSource(id source) {
+    // Per-chat override wins over the global switch and both lists. It needs
+    // the thread id even when no list is populated, so resolve it first.
+    NSNumber *perChat = [UrstaPerChatSettingsStore
+        manualSeenOverrideForThreadId:SPKDirectFastThreadIdForSource(source)];
+    if (perChat != nil)
+        return perChat.boolValue;
+
     BOOL manualSeenEnabled = [SPKUtils getBoolPref:@"msgs_manual_seen"];
     NSArray<NSDictionary *> *threads = SPKDirectManualSeenThreadList(manualSeenEnabled);
     if (threads.count == 0)

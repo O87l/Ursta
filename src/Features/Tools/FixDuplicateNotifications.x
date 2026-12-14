@@ -3,6 +3,7 @@
 
 #import "../../App/SPKStabilityGuard.h"
 #import "../../Utils.h"
+#import "../General/UrstaNotificationHistory.h"
 
 // Sideloaded Instagram delivers some notifications twice: the system shows the
 // APNs push (through the bundled InstagramNotificationExtension), and IG's own
@@ -57,6 +58,23 @@ static BOOL SPKNotificationRequestIsPushDerived(UNNotificationRequest *request) 
     if ([SPKUtils getBoolPref:@"tools_disable_all"]) {
         %orig;
         return;
+    }
+
+    // Notification history rides this existing hook: this re-add is the one
+    // in-process surface carrying the exact banner title/body. Record before
+    // the duplicate-drop below so a dropped duplicate is still logged once.
+    // "gid" identifies the push, "u" the recipient account (see above).
+    if ([UrstaNotificationHistoryStore isEnabled]) {
+        NSDictionary *userInfo = [request.content.userInfo isKindOfClass:[NSDictionary class]]
+                                     ? request.content.userInfo
+                                     : nil;
+        id gid = userInfo[@"gid"];
+        id recipient = userInfo[@"u"];
+        [UrstaNotificationHistoryStore
+            recordNotificationWithTitle:request.content.title
+                                   body:request.content.body
+                             identifier:[gid respondsToSelector:@selector(stringValue)] ? [gid stringValue] : nil
+                              accountPK:[recipient respondsToSelector:@selector(stringValue)] ? [recipient stringValue] : nil];
     }
 
     if (![SPKUtils getBoolPref:@"tools_fix_duplicate_notifications"]) {

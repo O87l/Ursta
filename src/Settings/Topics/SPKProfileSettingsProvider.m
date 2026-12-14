@@ -4,6 +4,7 @@
 #import "../../AssetUtils.h"
 #import "../../Features/Profile/FollowIndicator.h"
 #import "../../Features/Profile/UrstaFollowRequests.h"
+#import "../../Features/Profile/UrstaWatchlist.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Utils.h"
 #import "../SPKTopicSettingsSupport.h"
@@ -213,6 +214,29 @@ static UIMenu *SPKFollowIndicatorModeMenu(void) {
                 };
                 log.helpText = SPKL(@"URSTA_FOLLOW_REQUESTS_BROWSE_HELP");
                 log;
+            })
+        ],
+                        nil),
+        SPKTopicSection(SPKL(@"URSTA_WATCHLIST_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_WATCHLIST_ENABLED_TITLE")
+                                                          icon:SPKSettingsIcon(@"eye")
+                                                   defaultsKey:@"ursta_watchlist_enabled"],
+                               SPKL(@"URSTA_WATCHLIST_ENABLED_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_WATCHLIST_NOTIFY_TITLE")
+                                                          icon:SPKSettingsIcon(@"notifications")
+                                                   defaultsKey:@"ursta_watchlist_notify"],
+                               SPKL(@"URSTA_WATCHLIST_NOTIFY_HELP")),
+            ({
+                SPKSetting *watchlist = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_WATCHLIST_TITLE")
+                                                                   subtitle:@""
+                                                                       icon:SPKSettingsIcon(@"eye")
+                                                             viewController:[[UrstaWatchlistViewController alloc] init]];
+                watchlist.accessoryTextProvider = ^NSString * {
+                    return [NSString stringWithFormat:@"%lu",
+                                                      (unsigned long)[UrstaWatchlistStore entryCount]];
+                };
+                watchlist.helpText = SPKL(@"URSTA_WATCHLIST_BROWSE_HELP");
+                watchlist;
             })
         ],
                         nil),

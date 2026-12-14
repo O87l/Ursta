@@ -82,6 +82,7 @@ SPK_NOTIF_CONST(kSPKNotificationProfileCopyInfo, "profile_copy_info");
 SPK_NOTIF_CONST(kSPKNotificationProfileAnalyzerComplete, "profile_analyzer_complete");
 SPK_NOTIF_CONST(kSPKNotificationProfileStorySeenUserRule, "toggle_profile_story_seen_user_rule");
 SPK_NOTIF_CONST(kSPKNotificationProfileMessagesSeenUserRule, "toggle_profile_messages_seen_user_rule");
+SPK_NOTIF_CONST(kSPKNotificationWatchlistUpdate, "watchlist_update");
 
 SPK_NOTIF_CONST(kSPKNotificationMediaPreviewSavePhotos, "media_preview_save_photos");
 SPK_NOTIF_CONST(kSPKNotificationMediaPreviewSaveGallery, "media_preview_save_gallery");
@@ -249,6 +250,7 @@ NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void) {
               SPKNotificationItem(kSPKNotificationProfileAnalyzerComplete, SPKL(@"UI_NOTIFICATION_CENTER_PROFILE_ANALYZER_COMPLETE_TEXT"), @"profile_analyzer"),
               SPKNotificationItem(kSPKNotificationProfileStorySeenUserRule, SPKL(@"UI_NOTIFICATION_CENTER_STORY_SEEN_LIST_CHANGES_TEXT"), @"eye"),
               SPKNotificationItem(kSPKNotificationProfileMessagesSeenUserRule, SPKL(@"UI_NOTIFICATION_CENTER_CHAT_SEEN_LIST_CHANGES_TEXT"), @"eye"),
+              SPKNotificationItem(kSPKNotificationWatchlistUpdate, SPKL(@"URSTA_WATCHLIST_TITLE"), @"eye"),
           ]},
         @{@"title" : SPKL(@"GENERAL_COMMENTS_HEADER"),
           @"items" : @[

@@ -6,6 +6,7 @@
 #import "SPKPerfMeter.h"
 #import "SPKStabilityGuard.h"
 #import "SPKStartupHooks.h"
+#import "../Features/Profile/UrstaWatchlist.h"
 #import "../Shared/Account/SPKAccountManager.h"
 #import "../Shared/Settings/SPKGhostMode.h"
 #import "SPKStartupProfiler.h"
@@ -153,6 +154,9 @@ static void SPKScheduleStagedFeatureHooks(void) {
 - (void)applicationDidBecomeActive:(id)arg1 {
     %orig;
     sSPKAppDidBecomeActive = YES;
+    // Watchlist: check for new posts/stories on open. Throttled and a no-op
+    // while disabled/empty, so foregrounding stays cheap.
+    [UrstaWatchlistChecker checkAllForce:NO completion:nil];
     SPKMarkLaunchStableIfReady();
     // The HUD needs a window scene, which is not guaranteed at didFinishLaunching.
     SPKPerfMeterStartIfEnabled();

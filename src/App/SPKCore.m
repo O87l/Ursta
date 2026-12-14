@@ -312,6 +312,12 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"ursta_stories_archive_enabled" : @(NO),
         @"ursta_stories_archive_save_viewers" : @(YES),
         @"ursta_follow_requests_track" : @(NO),
+        // Notification history + watchlist + per-chat overrides: off/empty
+        // until the user opts in (watchlist pill defaults on once enabled).
+        @"ursta_notification_history_enabled" : @(NO),
+        @"ursta_watchlist_enabled" : @(NO),
+        @"ursta_watchlist_notify" : @(YES),
+        @"ursta_per_chat_settings" : @{},
         // Fake location + Feature Lab: everything off by default.
         @"ursta_fake_location_enabled" : @(NO),
         @"ursta_fake_location_preset" : @"baghdad",

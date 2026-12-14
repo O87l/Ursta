@@ -11,6 +11,7 @@
 #import "../../Tweak.h"
 #import "../../Utils.h"
 #import "../../App/SPKPerfMeter.h"
+#import "UrstaPerChatSettings.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -43,7 +44,8 @@ static inline BOOL SPKDirectManualSeenRulesEnabled(void) {
 static inline BOOL SPKDirectSeenHooksNeeded(void) {
     return SPKDirectManualSeenRulesEnabled() ||
            [SPKUtils getBoolPref:@"msgs_manual_visual_seen"] ||
-           [SPKUtils getBoolPref:@"msgs_advance_visual_on_seen"];
+           [SPKUtils getBoolPref:@"msgs_advance_visual_on_seen"] ||
+           [UrstaPerChatSettingsStore hasSeenOverride];
 }
 static NSArray *SPKArrayFromCollection(id collection) {
     if (!collection ||

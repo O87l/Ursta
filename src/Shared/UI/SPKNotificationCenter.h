@@ -56,6 +56,7 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationProfileCopyInfo;
 FOUNDATION_EXPORT NSString *const kSPKNotificationProfileAnalyzerComplete;
 FOUNDATION_EXPORT NSString *const kSPKNotificationProfileStorySeenUserRule;
 FOUNDATION_EXPORT NSString *const kSPKNotificationProfileMessagesSeenUserRule;
+FOUNDATION_EXPORT NSString *const kSPKNotificationWatchlistUpdate;
 
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewSavePhotos;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewSaveGallery;

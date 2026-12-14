@@ -74,6 +74,7 @@ marked **(restart)** and prompt for a relaunch when changed.
 
 ### Notifications
 Per-feature control of the Sparkle notification pill and its haptics. See **Notifications** below.
+- **Notification History**: Off by default. Keeps a local, per-account log of Instagram notification banners (captured where Instagram re-adds a push inside the app) and activity-feed items (snapshotted when you open the activity tab), searchable and clearable from Notifications settings. A push that never reaches the app process — for example while Instagram was fully closed — cannot be captured, and activity rows whose text cannot be read are skipped. Stored only on device, capped at 1,000 entries.
 
 ### Tabs
 - **Tab Editor**: A single screen for the whole tab bar, with a live preview of the bar you are building. Every change is staged and committed together with one Apply action and restart prompt. **(restart)**
@@ -269,6 +270,7 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Mark Seen on Message Send / Reply / Reaction / Typing**: auto-seen triggers; disabled unless Manually Mark Seen is on.
 - **Seen Button Position**: choose whether the eye button sits in the top nav bar or as a bubble above the composer, within thumb reach and hidden while you type. The bubble can be dragged aside to peek underneath and snaps back when you scroll. Disabled unless Manually Mark Seen is on.
 - **Included / Excluded Chats**: two separate per-account lists (Included when off, Excluded when on), same model as stories.
+- **Per-Chat Settings**: Individual chats get their own Ghost / Typing / Seen overrides, stored per thread id and layered over the global switches (explicit typing/seen choice first, then per-chat Ghost, then global + the Included/Excluded lists). Ghost On hides typing and makes seen manual for that chat only; Ghost Off forces both back to normal even under global Ghost Mode. Reachable from Messages settings (chats from the manual-seen/hidden lists plus the open chat) and from the eye menu inside a chat. A manual-seen override works with the global switch off; changing an override applies immediately, no restart.
 
 ### Activity Notifications
 - **Activity Notifications**: Master switch. Notifies you when a tracked user comes online, goes offline, starts typing, or reads a message you sent. An in-app pill while Instagram is open, a system notification while it is backgrounded.
@@ -365,6 +367,9 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Colorful Indicator**: Turn on to use the colored green/red instead of the native gray.
 - **Hide Notes Bubble**: Removes the notes thought-bubble over the profile picture.
 - **Hide Threads Button**: Removes the Threads switch button from the profile header.
+
+### Watchlist
+- **Watchlist**: Add accounts by username; when Instagram opens (throttled to once per 15 minutes) and when the watchlist screen opens, each account is checked for new posts (media count + newest post id) and new story items, with an in-app pill and a badge in the list. The first check only records the baseline. On-open only — nothing runs while Instagram is closed. Tapping an account clears its badge and opens the profile.
 
 ### Confirmation
 - **Confirm Follow**, **Confirm Unfollow**.

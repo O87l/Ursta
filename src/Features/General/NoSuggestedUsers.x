@@ -1,5 +1,6 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
+#import "UrstaNotificationHistory.h"
 
 static inline BOOL SPKHideFeedSuggestedUsers(void) {
     return [SPKUtils getBoolPref:@"general_hide_suggested_users_feed"];
@@ -75,6 +76,49 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 }
 %end
 
+// Notification history: readable text from an activity row view model.
+// Known keys only, one level into a nested text view model, longest string
+// wins (the sentence, not the username). Anything unreadable returns nil and
+// the row is simply not logged — no guessing at private layouts beyond this.
+static NSString *SPKActivityRowText(id obj) {
+    static NSArray<NSString *> *keys;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        keys = @[ @"text", @"title", @"subtitle", @"message", @"body",
+                  @"attributedText", @"attributedTitle", @"descriptionText" ];
+    });
+    NSString *best = nil;
+    NSMutableArray *candidates = [NSMutableArray arrayWithObject:obj];
+    for (NSString *key in @[ @"textViewModel", @"viewModel", @"model", @"item" ]) {
+        @try {
+            id nested = [obj valueForKey:key];
+            if (nested != nil && nested != obj)
+                [candidates addObject:nested];
+        } @catch (__unused NSException *exception) {
+        }
+    }
+    for (id candidate in candidates) {
+        for (NSString *key in keys) {
+            @try {
+                id value = [candidate valueForKey:key];
+                NSString *string = nil;
+                if ([value isKindOfClass:[NSString class]])
+                    string = value;
+                else if ([value isKindOfClass:[NSAttributedString class]])
+                    string = [(NSAttributedString *)value string];
+                string = [string stringByTrimmingCharactersInSet:
+                                       NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                if (string.length > best.length)
+                    best = string;
+            } @catch (__unused NSException *exception) {
+            }
+        }
+    }
+    // A real activity sentence mentions an actor and an action; a bare
+    // username or section label is not history.
+    return best.length >= 12 && [best containsString:@" "] ? best : nil;
+}
+
 // Notifications/activity feed
 %hook IGActivityFeedViewController
 - (id)objectsForListAdapter:(id)arg1 {
@@ -118,6 +162,21 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
+    }
+
+    if ([UrstaNotificationHistoryStore isEnabled]) {
+        NSMutableArray<NSString *> *texts = [NSMutableArray array];
+        for (id obj in filteredObjs) {
+            if ([obj isKindOfClass:%c(IGLabelItemViewModel)]
+                || [obj isKindOfClass:%c(IGDiscoverPeopleItemConfiguration)]
+                || [obj isKindOfClass:%c(IGSeeAllItemConfiguration)])
+                continue;
+            NSString *text = SPKActivityRowText(obj);
+            if (text.length > 0)
+                [texts addObject:text];
+        }
+        if (texts.count > 0)
+            [UrstaNotificationHistoryStore recordActivityTexts:texts];
     }
 
     return [filteredObjs copy];
@@ -288,7 +347,8 @@ void SPKInstallNoSuggestedUsersHooksIfEnabled(void) {
         !SPKHideProfileSuggestedUsers() &&
         !SPKHideActivitySuggestedUsers() &&
         !SPKHideFollowListSuggestedUsers() &&
-        !SPKHideSubscriptionSuggestedUsers()) {
+        !SPKHideSubscriptionSuggestedUsers() &&
+        ![UrstaNotificationHistoryStore isEnabled]) {
         return;
     }
 

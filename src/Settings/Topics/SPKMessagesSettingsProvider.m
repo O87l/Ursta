@@ -5,6 +5,7 @@
 #import "../../Features/Messages/AccurateActiveStatus.h"
 #import "../../Features/Messages/DeletedMessagesLog/SPKDeletedMessagesViewController.h"
 #import "../../Features/Messages/UrstaMessagesInbox.h"
+#import "../../Features/Messages/UrstaPerChatSettings.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Shared/Messages/SPKDirectSeenContext.h"
 #import "../../Shared/Messages/SPKPresenceTracking.h"
@@ -309,6 +310,21 @@ static NSArray *SPKMessagesSettingsSections(void) {
     return @[
         SPKTopicSection(SPKL(@"GHOST_MODE_HEADER"), @[
             ghostMode,
+        ],
+                        nil),
+        SPKTopicSection(SPKL(@"URSTA_PER_CHAT_HEADER"), @[
+            ({
+                SPKSetting *perChat = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_PER_CHAT_TITLE")
+                                                                 subtitle:@""
+                                                                     icon:SPKSettingsIcon(@"users")
+                                                           viewController:[[UrstaPerChatSettingsViewController alloc] init]];
+                perChat.accessoryTextProvider = ^NSString * {
+                    return [NSString stringWithFormat:@"%lu",
+                                                      (unsigned long)[UrstaPerChatSettingsStore entryCount]];
+                };
+                perChat.helpText = SPKL(@"URSTA_PER_CHAT_HELP");
+                perChat;
+            })
         ],
                         nil),
         SPKTopicSection(SPKL(@"URSTA_MSG_SECTION_HEADER"), @[
