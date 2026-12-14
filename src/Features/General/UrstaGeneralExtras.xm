@@ -196,7 +196,7 @@ static void UrstaRestoreLastTabIfNeeded(IGTabBarController *controller) {
 
 %end
 
-void SPKInstallUrstaGeneralExtrasHooksIfEnabled(void) {
+extern "C" void SPKInstallUrstaGeneralExtrasHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(UrstaGeneralExtrasHooks);

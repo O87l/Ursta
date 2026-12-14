@@ -176,7 +176,7 @@ static void UrstaMsgInstallInboxContextMenuHook(void) {
         SPKLog(@"Messages", @"[Ursta] Inbox hidden-chat context menu hook not installed: selector not found");
 }
 
-void SPKInstallUrstaMessagesInboxHooksIfNeeded(void) {
+extern "C" void SPKInstallUrstaMessagesInboxHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(UrstaMessagesInboxHooks);
