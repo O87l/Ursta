@@ -31,14 +31,14 @@ FOUNDATION_EXPORT NSNotificationName const UrstaFakeLocationDidChangeNotificatio
 /// Preset picker menu for the settings UI. Commands carry the same
 /// defaultsKey/value property-list shape the other topic menus use, so the
 /// settings view controller's menuChanged: persists the choice.
-UIMenu *UrstaFakeLocationPresetMenu(void);
+FOUNDATION_EXPORT UIMenu *UrstaFakeLocationPresetMenu(void);
 
 /// YES when the master switch is on.
-BOOL UrstaFakeLocationEnabled(void);
+FOUNDATION_EXPORT BOOL UrstaFakeLocationEnabled(void);
 
 /// The coordinate currently configured (preset, or validated custom values;
 /// an invalid custom pair falls back to the Baghdad preset).
-CLLocationCoordinate2D UrstaFakeLocationCoordinate(void);
+FOUNDATION_EXPORT CLLocationCoordinate2D UrstaFakeLocationCoordinate(void);
 
 /// Installs the CLLocationManager hooks once. Called from the General UI
 /// surface installer; the hooks self-gate on the preference.
