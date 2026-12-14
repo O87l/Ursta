@@ -205,8 +205,8 @@ static void SPKUndoActionSchedule(NSString *pendingTitle, void (^perform)(void),
     undoButton.accessibilityLabel = SPKL(@"URSTA_CONFIRM_UNDO_BUTTON");
     undoButton.translatesAutoresizingMaskIntoConstraints = NO;
     [undoButton addTarget:target action:@selector(undoTapped) forControlEvents:UIControlEventTouchUpInside];
-    [undoButton setContentHuggingPriority:UILayoutPriorityRequired forHorizontalAxis:UILayoutConstraintAxisHorizontal];
-    [undoButton setContentCompressionResistancePriority:UILayoutPriorityRequired forHorizontalAxis:UILayoutConstraintAxisHorizontal];
+    [undoButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [undoButton setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
     UIProgressView *progress = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleBar];
     progress.progressTintColor = [SPKUtils SPKColor_InstagramBlue];
