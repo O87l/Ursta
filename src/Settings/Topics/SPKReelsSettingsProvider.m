@@ -25,6 +25,10 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                                          icon:SPKSettingsIcon(@"play")
                                          menu:SPKReelsTapControlMenu()],
                                SPKL(@"REELS_BEHAVIOR_TAP_CONTROLS_HELP")),
+            SPKSettingWithHelp([SPKSetting menuCellWithTitle:SPKL(@"URSTA_FEED_PLAYBACK_SPEED_TITLE")
+                                         icon:SPKSettingsIcon(@"clock")
+                                         menu:SPKUrstaPlaybackSpeedMenu()],
+                               SPKL(@"URSTA_FEED_PLAYBACK_SPEED_HELP")),
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"REELS_BEHAVIOR_SHOW_PROGRESS_SCRUBBER_TITLE")
                                            icon:SPKSettingsIcon(@"clock")
                                     defaultsKey:@"reels_show_scrubber"],

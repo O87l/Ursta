@@ -3,6 +3,7 @@
 
 #import "../../Features/Messages/AccurateActiveStatus.h"
 #import "../../Features/Messages/DeletedMessagesLog/SPKDeletedMessagesViewController.h"
+#import "../../Features/Messages/UrstaMessagesInbox.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Shared/Messages/SPKDirectSeenContext.h"
 #import "../../Shared/Messages/SPKPresenceTracking.h"
@@ -159,7 +160,9 @@ static NSArray *SPKActivityNotificationsSettingsSections(void) {
     SPKSetting *row = [self settingForSender:sender];
     [super switchChanged:sender];
     if ([row.defaultsKey isEqualToString:@"msgs_manual_seen"] ||
-        [row.defaultsKey isEqualToString:@"msgs_manual_visual_seen"]) {
+        [row.defaultsKey isEqualToString:@"msgs_manual_visual_seen"] ||
+        [row.defaultsKey isEqualToString:kUrstaMsgHiddenChatsEnabledKey] ||
+        [row.defaultsKey isEqualToString:kUrstaMsgInboxFilterEnabledKey]) {
         [self replaceSections:SPKMessagesSettingsSections()];
     }
 }
@@ -267,9 +270,58 @@ static NSArray *SPKMessagesSettingsSections(void) {
         }
     };
 
+    // Ursta inbox tools: hidden chats, chat filters, activity log export.
+    SPKSetting *hiddenChatsList = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_MSG_HIDDEN_CHATS_TITLE")
+                                                             subtitle:@""
+                                                                 icon:SPKSettingsIcon(@"users")
+                                                       viewController:UrstaMsgHiddenChatsViewController()];
+    hiddenChatsList.userInfo = @{@"accessoryText" : [NSString stringWithFormat:@"%lu", (unsigned long)UrstaMsgHiddenChatCount()]};
+    hiddenChatsList.helpText = SPKL(@"URSTA_MSG_HIDDEN_CHATS_HELP");
+    hiddenChatsList.enabledProvider = ^BOOL {
+        return [SPKUtils getBoolPref:kUrstaMsgHiddenChatsEnabledKey];
+    };
+
+    SPKSetting *inboxFilterType = [SPKSetting menuCellWithTitle:SPKL(@"URSTA_MSG_FILTER_TYPE_TITLE")
+                                                           icon:SPKSettingsIcon(@"filter")
+                                                           menu:UrstaMsgInboxFilterTypeMenu()];
+    inboxFilterType.helpText = SPKL(@"URSTA_MSG_FILTER_TYPE_HELP");
+    inboxFilterType.enabledProvider = ^BOOL {
+        return [SPKUtils getBoolPref:kUrstaMsgInboxFilterEnabledKey];
+    };
+
+    SPKSetting *inboxFilterKeyword = [SPKSetting textFieldCellWithTitle:SPKL(@"URSTA_MSG_FILTER_KEYWORD_TITLE")
+                                                            placeholder:SPKL(@"URSTA_MSG_FILTER_KEYWORD_PLACEHOLDER")
+                                                           keyboardType:UIKeyboardTypeDefault
+                                                            defaultsKey:kUrstaMsgInboxFilterKeywordKey];
+    inboxFilterKeyword.helpText = SPKL(@"URSTA_MSG_FILTER_KEYWORD_HELP");
+    inboxFilterKeyword.enabledProvider = ^BOOL {
+        return [SPKUtils getBoolPref:kUrstaMsgInboxFilterEnabledKey];
+    };
+
     return @[
         SPKTopicSection(SPKL(@"GHOST_MODE_HEADER"), @[
             ghostMode,
+        ],
+                        nil),
+        SPKTopicSection(SPKL(@"URSTA_MSG_SECTION_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_MSG_HIDDEN_CHATS_ENABLED_TITLE")
+                                                          icon:SPKSettingsIcon(@"eye_off")
+                                                   defaultsKey:kUrstaMsgHiddenChatsEnabledKey],
+                               SPKL(@"URSTA_MSG_HIDDEN_CHATS_ENABLED_HELP")),
+            hiddenChatsList,
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_MSG_FILTER_ENABLED_TITLE")
+                                                          icon:SPKSettingsIcon(@"filter")
+                                                   defaultsKey:kUrstaMsgInboxFilterEnabledKey],
+                               SPKL(@"URSTA_MSG_FILTER_ENABLED_HELP")),
+            inboxFilterType,
+            inboxFilterKeyword,
+            SPKSettingWithHelp([SPKSetting buttonCellWithTitle:SPKL(@"URSTA_MSG_EXPORT_TITLE")
+                                                      subtitle:@""
+                                                          icon:SPKSettingsIcon(@"logs")
+                                                        action:^{
+                                                            UrstaMsgExportActivityLog();
+                                                        }],
+                               SPKL(@"URSTA_MSG_EXPORT_HELP")),
         ],
                         nil),
         // Two short explanations, each about one control: they read better as

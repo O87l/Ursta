@@ -43,6 +43,7 @@ FOUNDATION_EXPORT void SPKInstallOpenLinkFromClipboardHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallHideExploreGridHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallHideTrendingSearchesHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallCustomFontHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaThemeHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallNavigationHooksIfNeeded(void);
 FOUNDATION_EXPORT void SPKInstallSettingsShortcutsHooksIfNeeded(void);
 FOUNDATION_EXPORT void SPKInstallDisableHapticsHooksIfEnabled(void);
@@ -109,6 +110,8 @@ FOUNDATION_EXPORT void SPKInstallHideViewerPlusButtonHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallSearchStoryViewersHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallStoryVideoStickerHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallHideRecentHighlightsHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaMessagesInboxHooksIfNeeded(void);
+FOUNDATION_EXPORT void SPKInstallUrstaGeneralExtrasHooksIfEnabled(void);
 
 // Master kill switch: when YES, suppress all feature hook installation, but
 // keep the home long-press shortcut so users can still reach Settings to turn
@@ -278,6 +281,7 @@ void SPKInstallMessagesSurfaceHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallHideRecentSearchesHooksIfEnabled);
     SPK_INSTALL(SPKInstallDetailedColorPickerHooksIfEnabled);
     SPK_INSTALL(SPKInstallHeaderActionButtonHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaMessagesInboxHooksIfNeeded);
 }
 
 void SPKInstallProfileSurfaceHooksIfNeeded(void) {
@@ -312,6 +316,7 @@ void SPKInstallGeneralUIHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallHideExploreGridHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideTrendingSearchesHooksIfEnabled);
     SPK_INSTALL(SPKInstallCustomFontHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaThemeHooksIfEnabled);
     SPK_INSTALL(SPKInstallNavigationHooksIfNeeded);
     SPK_INSTALL(SPKInstallSettingsShortcutsHooksIfNeeded);
     SPK_INSTALL(SPKInstallDisableHapticsHooksIfEnabled);
@@ -323,6 +328,7 @@ void SPKInstallGeneralUIHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallCaptureHidingHooksIfNeeded);
     SPK_INSTALL(SPKInstallFixDuplicateNotificationsHooksIfNeeded);
     SPK_INSTALL(SPKInstallOpenPostNativePushHooksIfNeeded);
+    SPK_INSTALL(SPKInstallUrstaGeneralExtrasHooksIfEnabled);
 }
 
 void SPKInstallEnabledFeatureHooks(void) {

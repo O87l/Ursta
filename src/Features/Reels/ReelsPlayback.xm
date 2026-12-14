@@ -1,5 +1,6 @@
 #import "SPKStrings.h"
 #import "../../Utils.h"
+#import <AVFoundation/AVFoundation.h>
 
 %group SPKReelsPlaybackHooks
 
@@ -99,6 +100,20 @@
 }
 %end
 
+// Ursta: forced video playback speed. Public AVPlayer API only; pause (rate 0)
+// always passes through, any play rate is replaced with the chosen speed.
+%hook AVPlayer
+- (void)setRate:(float)rate {
+    NSString *speed = [SPKUtils getStringPref:@"ursta_reels_playback_speed"];
+    if (rate > 0 && speed.length > 0 && ![speed isEqualToString:@"1"]) {
+        float chosen = speed.floatValue;
+        if (chosen > 0)
+            rate = chosen;
+    }
+    %orig(rate);
+}
+%end
+
 %end
 
 extern "C" void SPKInstallReelsPlaybackHooksIfNeeded(void) {
@@ -106,7 +121,8 @@ extern "C" void SPKInstallReelsPlaybackHooksIfNeeded(void) {
                          [SPKUtils getBoolPref:@"reels_show_scrubber"] ||
                          [SPKUtils getBoolPref:@"reels_prevent_doom_scroll"] ||
                          [SPKUtils getBoolPref:@"reels_confirm_refresh"] ||
-                         [SPKUtils getBoolPref:@"reels_disable_auto_unmute"];
+                         [SPKUtils getBoolPref:@"reels_disable_auto_unmute"] ||
+                         ([SPKUtils getStringPref:@"ursta_reels_playback_speed"].length > 0 && ![[SPKUtils getStringPref:@"ursta_reels_playback_speed"] isEqualToString:@"1"]);
     if (!shouldInstall)
         return;
 

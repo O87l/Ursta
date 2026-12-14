@@ -30,9 +30,24 @@
 // hang off its menu. It replaces the two separate injected buttons this file and
 // InstantsBrowseSaved used to place, which competed for the same header slot.
 static NSString *const kSPKInstantsCameraButtonPref = @"instants_camera_btn";
+static NSString *const kUrstaInstantsFullQualityPref = @"ursta_instants_full_quality";
+static NSString *const kUrstaInstantsTextOverlayPref = @"ursta_instants_text_overlay";
 
 static BOOL SPKInstantsCameraButtonEnabled(void) {
     return [SPKUtils getBoolPref:kSPKInstantsCameraButtonPref];
+}
+
+/// Full-quality uploads: the picked photo already reaches us at full resolution
+/// (the crop editor cuts its square out of the source pixels), so the only
+/// quality loss under our control is the downscale into the camera-sized frame
+/// Instagram captures. The default interpolation aliases fine detail on that
+/// step; high-quality filtering keeps edges and texture intact.
+static BOOL UrstaInstantsFullQualityEnabled(void) {
+    return [SPKUtils getBoolPref:kUrstaInstantsFullQualityPref];
+}
+
+static BOOL UrstaInstantsTextOverlayEnabled(void) {
+    return [SPKUtils getBoolPref:kUrstaInstantsTextOverlayPref];
 }
 
 static UIImage *sSPKInstantsPendingImage = nil;
@@ -41,6 +56,7 @@ static __weak UIImage *sSPKInstantsCachedImage = nil;
 static int32_t sSPKInstantsCachedWidth = 0;
 static int32_t sSPKInstantsCachedHeight = 0;
 static OSType sSPKInstantsCachedFormat = 0;
+static BOOL sSPKInstantsCachedFullQuality = NO;
 
 static const void *kSPKInstantsGalleryButtonKey = &kSPKInstantsGalleryButtonKey;
 static const void *kSPKInstantsGalleryFrameKey = &kSPKInstantsGalleryFrameKey;
@@ -70,12 +86,20 @@ static void SPKInstantsClearFrameCache(void) {
     sSPKInstantsCachedWidth = 0;
     sSPKInstantsCachedHeight = 0;
     sSPKInstantsCachedFormat = 0;
+    sSPKInstantsCachedFullQuality = NO;
 }
 
 static UIImage *SPKInstantsNormalizedImage(UIImage *image) {
     if (!image || image.imageOrientation == UIImageOrientationUp)
         return image;
     UIGraphicsBeginImageContextWithOptions(image.size, YES, image.scale);
+    if (UrstaInstantsFullQualityEnabled()) {
+        CGContextRef context = UIGraphicsGetCurrentContext();
+        if (context) {
+            CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
+            CGContextSetShouldAntialias(context, YES);
+        }
+    }
     [image drawInRect:(CGRect){CGPointZero, image.size}];
     UIImage *normalized = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
@@ -326,6 +350,121 @@ static void SPKInstantsClearPendingImageForCreationView(UIView *creationView) {
     SPKInstantsClearPendingVideo();
 }
 
+/// Draws `text` as a caption band along the bottom of the (square) cropped
+/// image: white bold type, centred and wrapped, on a translucent black
+/// rounded backing so it stays readable over any photo. Rendered at the
+/// image's own scale so the caption is as sharp as the photo under it.
+/// Returns the original image untouched on any failure.
+static UIImage *UrstaInstantsImageWithTextOverlay(UIImage *image, NSString *text) {
+    NSString *caption = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!image.CGImage || caption.length == 0)
+        return image;
+
+    CGSize size = image.size;
+    if (size.width <= 0.0 || size.height <= 0.0)
+        return image;
+
+    CGFloat fontSize = MAX(14.0, size.width * 0.055);
+    UIFont *font = [UIFont boldSystemFontOfSize:fontSize];
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = NSTextAlignmentCenter;
+    paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
+
+    NSShadow *shadow = [[NSShadow alloc] init];
+    shadow.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.45];
+    shadow.shadowOffset = CGSizeMake(0.0, 1.0);
+    shadow.shadowBlurRadius = 3.0;
+
+    NSDictionary<NSAttributedStringKey, id> *attributes = @{
+        NSFontAttributeName : font,
+        NSForegroundColorAttributeName : UIColor.whiteColor,
+        NSParagraphStyleAttributeName : paragraph,
+        NSShadowAttributeName : shadow,
+    };
+
+    CGFloat horizontalPadding = size.width * 0.06;
+    CGFloat maxTextWidth = size.width - horizontalPadding * 2.0;
+    CGFloat maxTextHeight = size.height * 0.40;
+    CGRect measured = [caption boundingRectWithSize:CGSizeMake(maxTextWidth, maxTextHeight)
+                                            options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
+                                         attributes:attributes
+                                            context:nil];
+    CGFloat textHeight = MIN(ceil(measured.size.height), maxTextHeight);
+    if (textHeight <= 0.0)
+        return image;
+
+    CGFloat bandPadding = fontSize * 0.45;
+    CGFloat bottomMargin = size.height * 0.055;
+    CGRect bandRect = CGRectMake(horizontalPadding - bandPadding,
+                                 size.height - bottomMargin - textHeight - bandPadding * 2.0,
+                                 maxTextWidth + bandPadding * 2.0,
+                                 textHeight + bandPadding * 2.0);
+    CGRect textRect = CGRectMake(horizontalPadding,
+                                 bandRect.origin.y + bandPadding,
+                                 maxTextWidth,
+                                 textHeight);
+
+    UIGraphicsBeginImageContextWithOptions(size, YES, image.scale);
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) {
+        UIGraphicsEndImageContext();
+        return image;
+    }
+    if (UrstaInstantsFullQualityEnabled()) {
+        CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
+        CGContextSetShouldAntialias(context, YES);
+    }
+    [image drawInRect:(CGRect){CGPointZero, size}];
+
+    UIBezierPath *band = [UIBezierPath bezierPathWithRoundedRect:bandRect
+                                                    cornerRadius:MIN(18.0, bandRect.size.height / 2.0)];
+    [[UIColor colorWithWhite:0.0 alpha:0.38] setFill];
+    [band fill];
+
+    [caption drawWithRect:textRect
+                  options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
+               attributes:attributes
+                  context:nil];
+
+    UIImage *output = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return output.CGImage ? output : image;
+}
+
+/// After the crop is confirmed, optionally ask for a caption and bake it into
+/// the pending image. Skipping (or leaving the field empty) sends the photo
+/// exactly as cropped.
+static void UrstaInstantsPromptTextOverlay(UIImage *image) {
+    UIViewController *presenter = SPKInstantsTopPresenter();
+    if (!presenter) {
+        SPKInstantsSetPendingImage(image);
+        return;
+    }
+
+    UIAlertController *alert =
+        [UIAlertController alertControllerWithTitle:SPKL(@"URSTA_INSTANTS_TEXT_OVERLAY_ALERT_TITLE")
+                                            message:nil
+                                     preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = SPKL(@"URSTA_INSTANTS_TEXT_OVERLAY_PLACEHOLDER");
+        textField.returnKeyType = UIReturnKeyDone;
+        textField.autocapitalizationType = UITextAutocapitalizationTypeSentences;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:SPKL(@"VC_BTN_SKIP")
+                                              style:UIAlertActionStyleCancel
+                                            handler:^(__unused UIAlertAction *action) {
+                                                SPKInstantsSetPendingImage(image);
+                                            }]];
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:SPKL(@"ALERT_ACTION_ADD")
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(__unused UIAlertAction *action) {
+                                                NSString *caption = weakAlert.textFields.firstObject.text;
+                                                SPKInstantsSetPendingImage(UrstaInstantsImageWithTextOverlay(image, caption));
+                                            }]];
+    [presenter presentViewController:alert animated:YES completion:nil];
+}
+
 static void SPKInstantsPresentImageForPositioning(UIImage *image) {
     if (!image)
         return;
@@ -333,7 +472,11 @@ static void SPKInstantsPresentImageForPositioning(UIImage *image) {
                                            configuration:[SPKPhotoEditorConfiguration lockedSquareConfiguration]
                                                     from:SPKInstantsTopPresenter()
                                               completion:^(UIImage *croppedImage) {
-                                                  SPKInstantsSetPendingImage(croppedImage);
+                                                  if (croppedImage && UrstaInstantsTextOverlayEnabled()) {
+                                                      UrstaInstantsPromptTextOverlay(croppedImage);
+                                                  } else {
+                                                      SPKInstantsSetPendingImage(croppedImage);
+                                                  }
                                               }];
 }
 
@@ -383,6 +526,10 @@ static CVPixelBufferRef SPKInstantsRenderImageToPixelBuffer(UIImage *image,
                                                      colorSpace,
                                                      kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
         if (context) {
+            if (UrstaInstantsFullQualityEnabled()) {
+                CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
+                CGContextSetShouldAntialias(context, YES);
+            }
             CGContextSetFillColorWithColor(context, UIColor.blackColor.CGColor);
             CGContextFillRect(context, CGRectMake(0.0, 0.0, width, height));
             CGContextDrawImage(context, drawRect, image.CGImage);
@@ -405,6 +552,10 @@ static CVPixelBufferRef SPKInstantsRenderImageToPixelBuffer(UIImage *image,
                                                          colorSpace,
                                                          kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
             if (context) {
+                if (UrstaInstantsFullQualityEnabled()) {
+                    CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
+                    CGContextSetShouldAntialias(context, YES);
+                }
                 CGContextSetFillColorWithColor(context, UIColor.blackColor.CGColor);
                 CGContextFillRect(context, CGRectMake(0.0, 0.0, width, height));
                 CGContextDrawImage(context, drawRect, image.CGImage);
@@ -506,17 +657,20 @@ static CMSampleBufferRef SPKInstantsSampleBufferForImage(UIImage *image,
 
     CMVideoDimensions dimensions = CMVideoFormatDescriptionGetDimensions(templateFormat);
     OSType format = CMFormatDescriptionGetMediaSubType(templateFormat);
+    BOOL fullQuality = UrstaInstantsFullQualityEnabled();
     if (!sSPKInstantsCachedPixelBuffer ||
         sSPKInstantsCachedImage != image ||
         sSPKInstantsCachedWidth != dimensions.width ||
         sSPKInstantsCachedHeight != dimensions.height ||
-        sSPKInstantsCachedFormat != format) {
+        sSPKInstantsCachedFormat != format ||
+        sSPKInstantsCachedFullQuality != fullQuality) {
         SPKInstantsClearFrameCache();
         sSPKInstantsCachedPixelBuffer = SPKInstantsRenderImageToPixelBuffer(image, dimensions.width, dimensions.height, format);
         sSPKInstantsCachedImage = image;
         sSPKInstantsCachedWidth = dimensions.width;
         sSPKInstantsCachedHeight = dimensions.height;
         sSPKInstantsCachedFormat = format;
+        sSPKInstantsCachedFullQuality = fullQuality;
     }
     if (!sSPKInstantsCachedPixelBuffer)
         return NULL;

@@ -145,6 +145,21 @@ static NSArray<SPKSetting *> *SPKGeneralMediaPreviewRows(void) {
                                SPKL(@"GENERAL_BEHAVIOR_HOLD_SEND_COPY_LINK_HELP")),
         ],
                         nil),
+        SPKTopicSection(SPKL(@"URSTA_GEN_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_MAX_QUALITY_PLAYBACK_TITLE")
+                                                          icon:SPKSettingsIcon(@"play")
+                                                   defaultsKey:@"ursta_general_max_quality_playback"],
+                               SPKL(@"URSTA_GEN_MAX_QUALITY_PLAYBACK_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_REOPEN_LAST_TAB_TITLE")
+                                                          icon:SPKSettingsIcon(@"clock")
+                                                   defaultsKey:@"ursta_general_reopen_last_tab"],
+                               SPKL(@"URSTA_GEN_REOPEN_LAST_TAB_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_HIDE_PLUS_UPSELLS_TITLE")
+                                                          icon:SPKSettingsIcon(@"ads")
+                                                   defaultsKey:@"ursta_general_hide_plus_upsells"],
+                               SPKL(@"URSTA_GEN_HIDE_PLUS_UPSELLS_HELP")),
+        ],
+                        nil),
         SPKTopicSection(SPKL(@"GENERAL_SHARING_HEADER"), @[
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"GENERAL_SHARING_HIDE_CREATE_GROUP_BUTTON_TITLE")
                                                           icon:SPKSettingsIcon(@"group")

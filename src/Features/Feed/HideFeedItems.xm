@@ -2,6 +2,7 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 #import "../../App/SPKPerfMeter.h"
+#import "../../Shared/ContentFilter/UrstaContentFilter.h"
 #import <objc/runtime.h>
 
 typedef NS_ENUM(NSInteger, SPKFeedFilterSurface) {
@@ -69,7 +70,23 @@ static NSArray *removeItemsInList(NSArray *list, SPKFeedFilterSurface surface) {
     NSArray *originalObjs = list;
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
 
+    // Ursta content filters (blocked words/accounts) apply to feed and reels
+    // media only. The snapshot is nil when both filters are off or empty, so
+    // the per-item check costs one nil test in the common case.
+    UrstaContentFilterState *contentFilter = nil;
+    if (surface == SPKFeedFilterSurfaceFeed || surface == SPKFeedFilterSurfaceReels)
+        contentFilter = [UrstaContentFilterState currentState];
+
     for (id obj in originalObjs) {
+        // Remove posts/reels matching the Ursta word/account filters
+        if (contentFilter &&
+            ([obj isKindOfClass:%c(IGMedia)] || [obj isKindOfClass:%c(IGFeedItem)]) &&
+            [contentFilter matchesItem:obj]) {
+            SPKLog(@"General", @"[Ursta] Removing content-filtered item");
+
+            continue;
+        }
+
         // Remove suggested posts
         if (isFeed && [SPKUtils getBoolPref:@"feed_hide_suggested_posts"]) {
 
@@ -479,7 +496,9 @@ static BOOL SPKAnyFeedFilteringPrefEnabled(void) {
              @"feed_hide_suggested_threads",
              @"feed_hide_stories_tray",
              @"feed_hide_entire_feed",
-             @"reels_prevent_doom_scroll"
+             @"reels_prevent_doom_scroll",
+             kUrstaFilterWordsEnabledKey,
+             kUrstaFilterAccountsEnabledKey
          ]) {
         if ([SPKUtils getBoolPref:key]) {
             return YES;

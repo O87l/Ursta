@@ -1,0 +1,35 @@
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+
+// Ursta accent themes.
+//
+// A small, defensive theme engine: a preset pair of accent colors applied only
+// to well-known UIKit surfaces (window tint, UITabBar/UINavigationBar/UIToolbar
+// tint, tab-bar unselected-item tint) plus the tab-bar buttons Instagram
+// already exposes to this tweak (IGTabBarButton, declared in
+// InstagramHeaders.h). No Instagram classes are swizzled and no private
+// selectors are guessed: the engine walks the live window hierarchy, records
+// every tint it replaces, and restores the exact originals when the theme is
+// turned off. Off by default.
+
+/// Master switch (BOOL, default NO).
+FOUNDATION_EXPORT NSString *const kUrstaThemeEnabledKey;
+/// Selected preset identifier (NSString, default @"sunset").
+FOUNDATION_EXPORT NSString *const kUrstaThemePresetKey;
+
+/// Posted by the settings UI after either preference above changes, so the
+/// theme re-applies (or fully reverts) without a restart.
+FOUNDATION_EXPORT NSNotificationName const UrstaThemeDidChangeNotification;
+
+/// Preset picker menu for the settings UI. Commands carry the same
+/// defaultsKey/value property-list shape the other topic menus use, so the
+/// settings view controller's menuChanged: persists the choice.
+UIMenu *UrstaThemePresetMenu(void);
+
+/// Re-reads the preferences and applies or reverts the theme on every window.
+/// Safe to call repeatedly and from any thread (work hops to the main queue).
+void UrstaThemeApply(void);
+
+/// Registers the change/activation observers once and applies the current
+/// preference. Called from the General UI surface installer.
+FOUNDATION_EXPORT void SPKInstallUrstaThemeHooksIfEnabled(void);

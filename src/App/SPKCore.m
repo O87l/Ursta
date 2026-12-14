@@ -256,6 +256,9 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"general_strip_share_link_tracking" : @(YES),
         @"general_hide_create_group" : @(NO),
         @"interface_hide_ui_on_capture" : @(NO),
+        // Ursta accent theme: off by default; preset only matters once on.
+        @"ursta_theme_enabled" : @(NO),
+        @"ursta_theme_preset" : @"sunset",
         @"feed_disable_autoplay" : @(NO),
     } mutableCopy];
 

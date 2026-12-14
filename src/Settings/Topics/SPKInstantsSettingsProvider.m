@@ -70,6 +70,17 @@ static NSArray *SPKInstantsSettingsSections(void) {
             }),
         ],
                         nil),
+        SPKTopicSection(SPKL(@"URSTA_INSTANTS_SENDING_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_INSTANTS_FULL_QUALITY_TITLE")
+                                           icon:SPKSettingsIcon(@"photo")
+                                    defaultsKey:@"ursta_instants_full_quality"],
+                               SPKL(@"URSTA_INSTANTS_FULL_QUALITY_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_INSTANTS_TEXT_OVERLAY_TITLE")
+                                           icon:SPKSettingsIcon(@"text")
+                                    defaultsKey:@"ursta_instants_text_overlay"],
+                               SPKL(@"URSTA_INSTANTS_TEXT_OVERLAY_HELP")),
+        ],
+                        nil),
         SPKTopicSection(@"", @[
             // Same glyph the button itself wears: the global "Open Menu Icon" choice.
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"INSTANTS_CREATION_CAMERA_VIEW_BUTTON_TITLE")

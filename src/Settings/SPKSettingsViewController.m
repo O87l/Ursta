@@ -2,6 +2,7 @@
 #import "SPKSettingsViewController.h"
 #import "../App/SPKStartupHooks.h"
 #import "../AssetUtils.h"
+#import "../Features/Interface/UrstaTheme.h"
 #import "../Features/Messages/MessageSeenButtons.h"
 #import "../Features/Profile/FollowIndicator.h"
 #import "../Shared/ActionButton/ActionButtonCore.h"
@@ -1339,6 +1340,9 @@ static CGFloat SPKSettingsHeaderTextCenterOffsetFromBottom(void) {
     }
     if ([defaultsKey isEqualToString:@"msgs_seen_button_position"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKMessageSeenButtonPositionDidChangeNotification object:nil];
+    }
+    if ([defaultsKey isEqualToString:kUrstaThemePresetKey]) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
     }
 
     SPKLog(@"General", @"Menu changed: %@ = %@", writeKey, properties[@"value"]);

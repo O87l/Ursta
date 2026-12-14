@@ -207,6 +207,15 @@ UIMenu *SPKReelsTapControlMenu(void) {
     ]];
 }
 
+UIMenu *SPKUrstaPlaybackSpeedMenu(void) {
+    return [UIMenu menuWithChildren:@[
+        SPKMenuCommand(@"0.5x", nil, nil, @"ursta_reels_playback_speed", @"0.5", YES),
+        SPKMenuCommand(@"1x", nil, nil, @"ursta_reels_playback_speed", @"1", YES),
+        SPKMenuCommand(@"1.5x", nil, nil, @"ursta_reels_playback_speed", @"1.5", YES),
+        SPKMenuCommand(@"2x", nil, nil, @"ursta_reels_playback_speed", @"2", YES)
+    ]];
+}
+
 UIMenu *SPKMainFeedModeMenu(void) {
     return [UIMenu menuWithChildren:@[
         SPKMenuCommand(SPKL(@"MENU_FOR_YOU"), @"heart", nil, @"feed_mode", @"default", YES),
