@@ -651,11 +651,8 @@ static void UrstaThemeRemoveCustomTabBarBackground(UIView *view) {
 }
 
 
-// Direct surface painting: IG 458 cells/hosting views are opaque black and
-// cover any backgroundView gradient, so surfaces themselves are painted
-// dark purple and cells a lighter purple card colour. Originals recorded.
-static UIColor *UrstaThemeSurfaceColor(void){return [UIColor colorWithRed:0.125 green:0.027 blue:0.247 alpha:1];} // #20073f
-static UIColor *UrstaThemeCardColor(void){return [UIColor colorWithRed:0.227 green:0.078 blue:0.400 alpha:0.92];} // #3a1466
+// Cell transparency only (see walk): originals recorded, restored on off.
+// Opaque surface painting was removed -- it covered all content in 2.0.
 static void UrstaThemePaintView(UIView *view, UIColor *color){
     NSMutableDictionary *state=UrstaThemeStateForView(view,YES);
     if([view.backgroundColor isEqual:color] && state[kUrstaThemePaintApplied]) return;
@@ -952,22 +949,22 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
             }
         }
 
-            if ((gradientOn || chatOn) && !UrstaThemeViewIsExcludedSurface(view)) {
-                BOOL isCell=[view isKindOfClass:[UITableViewCell class]]||[view isKindOfClass:[UICollectionViewCell class]];
-                BOOL isVCView=[view.nextResponder isKindOfClass:[UIViewController class]];
-                NSString *cn=NSStringFromClass([view class]);
-                BOOL isHosting=[cn containsString:@"Hosting"]||[cn containsString:@"IGSettingScreen"];
-                CGRect wf=[view convertRect:view.bounds toView:window];
-                BOOL large=wf.size.width>window.bounds.size.width*0.7 && wf.size.height>window.bounds.size.height*0.35;
-                if (isCell) {
-                    UrstaThemePaintView(view, UrstaThemeCardColor());
-                    UIView *cv=[view isKindOfClass:[UITableViewCell class]]?((UITableViewCell*)view).contentView:((UICollectionViewCell*)view).contentView;
-                    if(cv) UrstaThemePaintView(cv,[UIColor clearColor]);
-                } else if (isVCView || isHosting || (large && view.backgroundColor && view.opaque)) {
-                    if (view!=rootView && !UrstaThemeIsScrollSurface(view))
-                        UrstaThemePaintView(view, UrstaThemeSurfaceColor());
-                }
-            } else if (UrstaThemeStateForView(view,NO)[kUrstaThemePaintApplied]) {
+            // Conservative: NEVER paint opaque colours onto content views,
+            // hosting views or large surfaces -- a transparent overlay
+            // view painted opaque purple covers the whole screen (2.0
+            // blank-purple bug). Only cells are made transparent so the
+            // gradient/wallpaper behind the scroll surface shows between
+            // content; cell content itself is untouched.
+            if ((gradientOn || chatOn) && view != window &&
+                !UrstaThemeViewIsExcludedSurface(view) &&
+                ([view isKindOfClass:[UITableViewCell class]] ||
+                 [view isKindOfClass:[UICollectionViewCell class]])) {
+                UrstaThemePaintView(view, [UIColor clearColor]);
+                UIView *cv = [view isKindOfClass:[UITableViewCell class]]
+                    ? ((UITableViewCell *)view).contentView
+                    : ((UICollectionViewCell *)view).contentView;
+                if (cv) UrstaThemePaintView(cv, [UIColor clearColor]);
+            } else if (UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied]) {
                 UrstaThemeRemovePaint(view);
             }
         [stack addObjectsFromArray:view.subviews];
@@ -1050,7 +1047,11 @@ static void UrstaThemeDidMoveToWindow(UIView *view, SEL _cmd) {
         return;
     }
     if (([view isKindOfClass:[UITableViewCell class]] || [view isKindOfClass:[UICollectionViewCell class]]) && UrstaThemeCachedPaintOn && !UrstaThemeViewIsExcludedSurface(view)) {
-        UrstaThemePaintView(view, UrstaThemeCardColor());
+        UrstaThemePaintView(view, [UIColor clearColor]);
+        UIView *cv = [view isKindOfClass:[UITableViewCell class]]
+            ? ((UITableViewCell *)view).contentView
+            : ((UICollectionViewCell *)view).contentView;
+        if (cv) UrstaThemePaintView(cv, [UIColor clearColor]);
         return;
     }
     if (![view isKindOfClass:[UITableView class]] &&
