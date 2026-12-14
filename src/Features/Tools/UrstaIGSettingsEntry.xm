@@ -122,7 +122,7 @@ static void UrstaEnsureIGSettingsEntryButton(UIViewController *controller) {
         UILayoutGuide *safeArea = controller.view.safeAreaLayoutGuide;
         [NSLayoutConstraint activateConstraints:@[
             [button.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-16.0],
-            [button.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:8.0],
+            [button.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:56.0],
         ]];
         SPKLog(@"General", @"[Ursta] Added Ursta button inside Instagram settings (%@)", NSStringFromClass(controller.class));
     }
