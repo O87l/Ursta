@@ -23,10 +23,14 @@
 //     story text-tool fonts): those are artwork and composer content, not UI
 //     chrome. Replacing them would corrupt the logo and the story font picker.
 
+static BOOL SPKCustomFontReentering = NO;
+
 static inline UIFont *SPKCustomFontReplace(UIFont *original, UIFontWeight weight, BOOL italic) {
-    if (!original)
+    if (!original || SPKCustomFontReentering)
         return original;
+    SPKCustomFontReentering = YES;
     UIFont *replacement = [SPKFontManager fontOfSize:original.pointSize weight:weight italic:italic];
+    SPKCustomFontReentering = NO;
     return replacement ?: original;
 }
 
@@ -132,6 +136,23 @@ static BOOL SPKCustomFontIsItalic(UIFont *font) {
 
 + (UIFont *)ig_heavySystemDynamicFontOfSize:(CGFloat)size {
     return SPKCustomFontReplace(%orig, UIFontWeightHeavy, NO);
+}
+
+// Instagram also builds some labels (notably Arabic runs) from named fonts
+// directly, bypassing the system-font entry points above. Route those through
+// the custom face too, for every language/script. Icon/glyph fonts are left
+// alone -- replacing them would turn icons into tofu.
++ (UIFont *)fontWithName:(NSString *)fontName size:(CGFloat)fontSize {
+    UIFont *original = %orig;
+    if (!original || SPKCustomFontReentering || ![SPKFontManager isActive])
+        return original;
+    NSString *lower = fontName.lowercaseString ?: @"";
+    if ([lower containsString:@"icon"] || [lower containsString:@"glyph"] ||
+        [lower containsString:@"fontawesome"] || [lower containsString:@"material"] ||
+        [lower containsString:@"emoji"] || [lower containsString:@"sparkle"] ||
+        [lower isEqualToString:[SPKFontManager selectedFamilyName].lowercaseString])
+        return original;
+    return SPKCustomFontReplace(original, SPKCustomFontWeightOf(original), SPKCustomFontIsItalic(original));
 }
 
 %end

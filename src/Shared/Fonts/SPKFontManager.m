@@ -522,9 +522,20 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
     if (faceName.length == 0)
         return nil;
 
-    UIFont *font = [UIFont fontWithName:faceName size:roundedSize];
-    if (!font)
+    UIFont *base = [UIFont fontWithName:faceName size:roundedSize];
+    if (!base)
         return nil;
+    // Cascade: custom face first for every script it covers (Arabic included),
+    // system font as fallback only for glyphs the face lacks. Without an
+    // explicit cascade list iOS may render Arabic runs in the system Arabic
+    // face even when the imported font ships Arabic glyphs.
+    UIFontDescriptor *descriptor = [base.fontDescriptor fontDescriptorByAddingAttributes:@{
+        (__bridge NSString *)kCTFontCascadeListAttribute : @[
+            [UIFontDescriptor fontDescriptorWithName:faceName size:roundedSize],
+            [UIFont systemFontOfSize:roundedSize].fontDescriptor,
+        ],
+    }];
+    UIFont *font = [UIFont fontWithDescriptor:descriptor size:roundedSize] ?: base;
 
     [SPKFontCache() setObject:font forKey:key];
     return font;
