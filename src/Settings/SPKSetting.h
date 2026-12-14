@@ -23,6 +23,8 @@ typedef NS_ENUM(NSInteger, SPKTableCell) {
 
 @property (nonatomic, strong) NSString *title;
 @property (nonatomic, strong) NSString *subtitle;
+/// Small pill shown before the chevron on navigation/button rows (e.g. «جديد»).
+@property (nonatomic, copy, nullable) NSString *badgeText;
 
 /// One sentence explaining what this row does, shown in the section's info
 /// sheet under the row's own icon and title. A section whose rows carry help

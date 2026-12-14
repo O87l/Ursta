@@ -527,7 +527,7 @@
 "FEED_REFRESH_DISABLE_HOME_TAB_REFRESH_HELP" = "إعادة الضغط على تبويب الرئيسية تعيدك إلى الأعلى دون إعادة تحميل التغذية.";
 "FEED_REFRESH_DISABLE_HOME_TAB_REFRESH_TITLE" = "تعطيل تحديث علامة تبويب الصفحة الرئيسية";
 "FEED_REFRESH_HEADER" = "التحديث";
-"FEED_TITLE" = "المستجدات";
+"FEED_TITLE" = "اليوميات";
 "FLEX_ERROR_NOT_BUNDLED" = "لم يتم تضمين libFLEX.dylib";
 "FLEX_ERROR_SYMBOLS_NOT_EXPORTED" = "لم يقم libFLEX.dylib بتصدير الرموز المطلوبة";
 "FLEX_SETTINGS_NOT_INSTALLED_FOOTER" = "FLEX غير مثبت. ابنِ Ursta باستخدام خيار --flex أو ثبّت libFLEX.dylib لتفعيل هذه الإعدادات.";
@@ -930,7 +930,7 @@
 "INSTANTS_CONFIRMATION_CONFIRM_INSTANT_CAPTURE_TITLE" = "تأكيد فيديوهات Instant";
 "INSTANTS_CONFIRMATION_CONFIRM_INSTANT_REACTION_TITLE" = "تأكيد تفاعل Instant";
 "INSTANTS_CONFIRMATION_CONFIRM_REACTION_HELP" = "يطلب تأكيداً قبل إرسال تفاعل على لحظة.";
-"INSTANTS_CONFIRMATION_INSTANTS_TITLE" = "Instants";
+"INSTANTS_CONFIRMATION_INSTANTS_TITLE" = "اللحظات السريعة";
 "INSTANTS_CONFIRMATION_SEND_VIDEO_MESSAGE" = "هل أنت متأكد أنك تريد إرسال هذا الـ Instant؟";
 "INSTANTS_CONFIRMATION_SEND_VIDEO_TITLE" = "تأكيد إرسال Instant";
 "INSTANTS_CREATION_CAMERA_VIEW_BUTTON_HELP" = "يضيف زر Ursta إلى واجهة كاميرا اللحظات لرفع صورة من الصور أو الملفات أو المعرض، ولتصفح اللحظات التي حفظتها.";
@@ -1717,7 +1717,7 @@
 "REELS_METRICS_HIDE_SAVE_COUNT_TITLE" = "إخفاء عدد الحفظ";
 "REELS_REELS_PLAYBACK_CONFIRM_REELS_REFRESH_TEXT" = "تأكيد تحديث Reels";
 "REELS_REELS_PLAYBACK_REFRESH_REELS_FEED_CONFIRMATION_MESSAGE" = "هل أنت متأكد من أنك تريد تحديث خلاصة ريل؟";
-"REELS_TITLE" = "Reels";
+"REELS_TITLE" = "ريلز";
 "SENDER_LIST_MANY_FORMAT" = "%@، %@ و%@";
 "SETTINGS_ACTION_SECTION_EDIT_ACTIONS_SECTION_ACTION" = "الإجراءات في هذا القسم";
 "SETTINGS_ACTION_SECTION_EDIT_AVAILABLE_ACTIONS_ACTION" = "الإجراءات المتاحة";
@@ -2142,7 +2142,7 @@
 "URSTA_FAKE_LOCATION_PRESET_LONDON" = "لندن";
 "URSTA_FAKE_LOCATION_PRESET_NEW_YORK" = "نيويورك";
 "URSTA_FAKE_LOCATION_PRESET_TITLE" = "الموقع";
-"URSTA_FAKE_LOCATION_TITLE" = "الموقع الوهمي";
+"URSTA_FAKE_LOCATION_TITLE" = "موقع وهمي";
 "URSTA_FEATURE_LAB_ABOUT_HELP" = "يعرض Ursta فقط بوابات تجارب إنستغرام المؤكدة أصلاً في كوده. لا يوجد مفتاح عام للميزات المخفية يمكن إظهاره، لذا تظهر عناصر جديدة فقط بعد تأكيد البوابة على جهاز حقيقي.";
 "URSTA_FEATURE_LAB_ABOUT_SUBTITLE" = "تُعرض فقط بوابات التجارب المؤكدة";
 "URSTA_FEATURE_LAB_ABOUT_TITLE" = "حول مختبر الميزات";
@@ -2271,6 +2271,20 @@
 "URSTA_REELS_HIDE_LIVE_PREVIEWS_TITLE" = "إخفاء معاينات البث المباشر";
 "URSTA_REELS_HIDE_SURVEYS_HELP" = "يزيل بطاقات الاستبيانات من صفحة الريلز.";
 "URSTA_REELS_HIDE_SURVEYS_TITLE" = "إخفاء الاستبيانات";
+"URSTA_ROOT_ABOUT_SUBTITLE" = "الإصدار والاعتمادات والروابط";
+"URSTA_ROOT_ADVANCED_TITLE" = "متقدم";
+"URSTA_ROOT_APPEARANCE_HEADER" = "المظهر";
+"URSTA_ROOT_APP_HEADER" = "التطبيق";
+"URSTA_ROOT_BACKUP_TITLE" = "النسخ الاحتياطي وملفات الإعدادات";
+"URSTA_ROOT_DEBUG_TITLE" = "تصحيح الأخطاء";
+"URSTA_ROOT_EXTRAS_HEADER" = "إضافات";
+"URSTA_ROOT_IDENTITY_SUBTITLE_FORMAT" = "%@ • GitHub, Telegram, TikTok";
+"URSTA_ROOT_INSTAGRAM_HEADER" = "إنستغرام";
+"URSTA_ROOT_MEDIA_SAVING_TITLE" = "حفظ الوسائط";
+"URSTA_ROOT_NEW_BADGE" = "جديد";
+"URSTA_ROOT_PRIVACY_HEADER" = "الخصوصية والتحكم";
+"URSTA_ROOT_PROFILES_DEFAULT" = "الافتراضي";
+"URSTA_ROOT_PROFILES_TITLE" = "ملفات الإعدادات";
 "URSTA_SECURITY_PRIVACY_TITLE" = "الأمان والخصوصية";
 "URSTA_STORIES_ARCHIVE_BROWSE_HELP" = "تصفح القصص المؤرشفة ومشاهديها المحفوظين. تظهر هنا أيضاً قصصك المحفوظة في المعرض.";
 "URSTA_STORIES_ARCHIVE_CLEAR_ALL_ACTION" = "مسح الأرشيف";
@@ -2322,7 +2336,7 @@
 "URSTA_THEME_PRESET_SUNSET" = "الغروب";
 "URSTA_THEME_PRESET_TITLE" = "لون السمة";
 "URSTA_THEME_PRESET_VIOLET" = "البنفسجي";
-"URSTA_THEME_TITLE" = "سمة الألوان";
+"URSTA_THEME_TITLE" = "السمة";
 "VC_BTN_CANCEL" = "إلغاء";
 "VC_BTN_FOLLOW" = "متابعة";
 "VC_BTN_SKIP" = "تخطي";

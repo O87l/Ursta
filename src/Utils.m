@@ -1851,15 +1851,15 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
 }
 
 + (UIColor *)SPKColor_InstagramBackground {
-    return SPKDynamicInstagramColor(255.0, 255.0, 255.0, 11.0, 16.0, 20.0);
+    return SPKDynamicInstagramColor(255.0, 255.0, 255.0, 0.0, 0.0, 0.0);
 }
 
 + (UIColor *)SPKColor_InstagramSecondaryBackground {
-    return SPKDynamicInstagramColor(240.0, 241.0, 245.0, 42.0, 48.0, 55.0);
+    return SPKDynamicInstagramColor(240.0, 241.0, 245.0, 28.0, 28.0, 30.0);
 }
 
 + (UIColor *)SPKColor_InstagramTertiaryBackground {
-    return SPKDynamicInstagramColor(232.0, 234.0, 238.0, 58.0, 64.0, 72.0);
+    return SPKDynamicInstagramColor(232.0, 234.0, 238.0, 44.0, 44.0, 46.0);
 }
 
 + (UIColor *)SPKColor_InstagramGroupedBackground {
