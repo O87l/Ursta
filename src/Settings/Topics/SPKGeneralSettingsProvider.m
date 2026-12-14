@@ -155,6 +155,14 @@ static NSArray<SPKSetting *> *SPKGeneralMediaPreviewRows(void) {
                                                           icon:SPKSettingsIcon(@"settings")
                                                    defaultsKey:@"ursta_general_ig_settings_entry"],
                                SPKL(@"URSTA_GEN_IG_SETTINGS_ENTRY_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_SHAKE_ENTRY_TITLE")
+                                                          icon:SPKSettingsIcon(@"settings")
+                                                   defaultsKey:@"ursta_general_shake_entry"],
+                               SPKL(@"URSTA_GEN_SHAKE_ENTRY_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_THREE_FINGER_ENTRY_TITLE")
+                                                          icon:SPKSettingsIcon(@"settings")
+                                                   defaultsKey:@"ursta_general_three_finger_entry"],
+                               SPKL(@"URSTA_GEN_THREE_FINGER_ENTRY_HELP")),
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_MAX_QUALITY_PLAYBACK_TITLE")
                                                           icon:SPKSettingsIcon(@"play")
                                                    defaultsKey:@"ursta_general_max_quality_playback"],

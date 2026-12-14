@@ -116,6 +116,7 @@ FOUNDATION_EXPORT void SPKInstallUrstaIGSettingsEntryHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaPlusUnlockHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaFakeLocationHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaForceArabicHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaGuaranteedEntryHooksIfEnabled(void);
 
 // Master kill switch: when YES, suppress all feature hook installation, but
 // keep the home long-press shortcut so users can still reach Settings to turn
@@ -130,6 +131,7 @@ static void SPKInstallEssentialAccessHooks(void) {
     SPKInstallNavigationHooksIfNeeded();
     SPKInstallSettingsShortcutsHooksIfNeeded();
     SPKInstallUrstaIGSettingsEntryHooksIfEnabled();
+    SPKInstallUrstaGuaranteedEntryHooksIfEnabled();
 }
 
 // Every feature installer below goes through SPK_INSTALL so a single installer
@@ -177,6 +179,7 @@ void SPKInstallLaunchCriticalHooks(void) {
     SPK_INSTALL(SPKInstallNavigationHooksIfNeeded);
     SPK_INSTALL(SPKInstallSettingsShortcutsHooksIfNeeded);
     SPK_INSTALL(SPKInstallUrstaIGSettingsEntryHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaGuaranteedEntryHooksIfEnabled);
     // Plus benefit flags and CLLocationManager can both be read/started by
     // Instagram during launch, before the staged General UI phase; install
     // now (both self-gate on their prefs, Plus retries while its service

@@ -42,6 +42,8 @@ static NSDictionary *SPKBootstrapDefaults(void) {
         // Force Arabic UI language; bootstrap because the locale hooks
         // install at launch-critical time, before feature defaults.
         @"ursta_general_force_arabic" : @(YES),
+        @"ursta_general_shake_entry" : @(YES),
+        @"ursta_general_three_finger_entry" : @(YES),
         @"tools_shortcut_haptics" : @(YES),
         @"gallery_quick_access_tab" : @"direct-inbox-tab",
         @"tools_open_settings_on_launch" : @(NO),

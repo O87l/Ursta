@@ -2196,9 +2196,9 @@
 "URSTA_FOLLOW_REQUESTS_TRACK_HELP" = "يسجّل كل طلب متابعة توافق عليه أو ترفضه في إنستغرام، على هذا الجهاز فقط. يتطلب إعادة تشغيل.";
 "URSTA_FOLLOW_REQUESTS_TRACK_TITLE" = "تتبّع طلبات المتابعة";
 "URSTA_FOLLOW_REQUESTS_UNKNOWN_USER" = "مستخدم غير معروف";
-"URSTA_GEN_HEADER" = "عام Ursta";
 "URSTA_GEN_FORCE_ARABIC_HELP" = "يجعل واجهة إنستقرام بالعربية مع اتجاه من اليمين لليسار، حتى لو لغة جهازك إنجليزية. أعد تشغيل إنستقرام بعد تغيير هذا الخيار.";
 "URSTA_GEN_FORCE_ARABIC_TITLE" = "اللغة العربية";
+"URSTA_GEN_HEADER" = "عام Ursta";
 "URSTA_GEN_HIDE_APP_BADGE_HELP" = "يزيل الرقم من أيقونة إنستغرام ويبقيه مخفياً حتى عند وصول إشعارات جديدة.";
 "URSTA_GEN_HIDE_APP_BADGE_TITLE" = "إخفاء رقم شارة التطبيق";
 "URSTA_GEN_HIDE_PLUS_UPSELLS_HELP" = "يخفي أزرار الترقية إلى Instagram Plus أينما ظهرت في التطبيق.";
@@ -2213,6 +2213,10 @@
 "URSTA_GEN_PLUS_UNLOCK_TITLE" = "فتح ميزات Instagram Plus";
 "URSTA_GEN_REOPEN_LAST_TAB_HELP" = "يفتح إنستغرام على التبويب الذي كنت تستخدمه آخر مرة بدلاً من البدء دائماً من الصفحة الرئيسية. لهذا الخيار الأولوية على اختيار تبويب البدء.";
 "URSTA_GEN_REOPEN_LAST_TAB_TITLE" = "الفتح من حيث توقفت";
+"URSTA_GEN_SHAKE_ENTRY_HELP" = "هُزّ جهازك في أي مكان داخل إنستقرام لفتح إعدادات Ursta.";
+"URSTA_GEN_SHAKE_ENTRY_TITLE" = "الهز لفتح Ursta";
+"URSTA_GEN_THREE_FINGER_ENTRY_HELP" = "اضغط مطولاً بثلاثة أصابع في أي مكان داخل إنستقرام لفتح إعدادات Ursta.";
+"URSTA_GEN_THREE_FINGER_ENTRY_TITLE" = "الضغط المطول بثلاثة أصابع";
 "URSTA_IG_SETTINGS_ENTRY_TITLE" = "إعدادات Ursta";
 "URSTA_INSTANTS_FULL_QUALITY_HELP" = "عند رفع صورة إنستانت من الصور أو المعرض أو الملفات، يتم تصغيرها إلى إطار الكاميرا بترشيح عالي الجودة بدل التصغير السريع الافتراضي، فتبقى الحواف والتفاصيل الدقيقة أوضح. يصل الإنستانت إلى إنستغرام بحجم الكاميرا المعتاد.";
 "URSTA_INSTANTS_FULL_QUALITY_TITLE" = "رفع الصور بجودة كاملة";

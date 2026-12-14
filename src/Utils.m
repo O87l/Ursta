@@ -1003,6 +1003,8 @@ static NSSet<NSString *> *SPKMasterDisableBypassKeys(void) {
             // Registered default is YES; without the bypass the kill-switch
             // overlay would force Arabic back on for users who turned it off.
             @"ursta_general_force_arabic",
+            @"ursta_general_shake_entry",
+            @"ursta_general_three_finger_entry",
             @"gallery_quick_access_tab",
             @"tools_open_settings_on_launch",
             @"app_first_run",
@@ -1081,6 +1083,8 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
             // UI language is application-wide and resolved before the account
             // session; it must not flip per account.
             @"ursta_general_force_arabic",
+            @"ursta_general_shake_entry",
+            @"ursta_general_three_finger_entry",
             // Suppressing the TestFlight popup runs early in %ctor before the account
             // session resolves, and is inherently an application/install-wide setting.
             @"tools_hide_testflight_popup",

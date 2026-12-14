@@ -2196,9 +2196,9 @@
 "URSTA_FOLLOW_REQUESTS_TRACK_HELP" = "Logs each follow request you approve or decline in Instagram, on this device only. Requires restart.";
 "URSTA_FOLLOW_REQUESTS_TRACK_TITLE" = "Track Follow Requests";
 "URSTA_FOLLOW_REQUESTS_UNKNOWN_USER" = "Unknown user";
-"URSTA_GEN_HEADER" = "Ursta General";
 "URSTA_GEN_FORCE_ARABIC_HELP" = "Makes Instagram's interface Arabic, including right-to-left layout, even when your device language is English. Restart Instagram after changing this.";
 "URSTA_GEN_FORCE_ARABIC_TITLE" = "Arabic Language";
+"URSTA_GEN_HEADER" = "Ursta General";
 "URSTA_GEN_HIDE_APP_BADGE_HELP" = "Removes the number on the Instagram icon and keeps it off, even when new notifications arrive.";
 "URSTA_GEN_HIDE_APP_BADGE_TITLE" = "Hide App Badge Number";
 "URSTA_GEN_HIDE_PLUS_UPSELLS_HELP" = "Hides Instagram Plus upgrade buttons wherever they appear in the app.";
@@ -2213,6 +2213,10 @@
 "URSTA_GEN_PLUS_UNLOCK_TITLE" = "Unlock Instagram Plus Features";
 "URSTA_GEN_REOPEN_LAST_TAB_HELP" = "Instagram reopens on the tab you were last using instead of always starting on the feed. This takes priority over the launch tab choice.";
 "URSTA_GEN_REOPEN_LAST_TAB_TITLE" = "Reopen Where You Left Off";
+"URSTA_GEN_SHAKE_ENTRY_HELP" = "Shake your device anywhere in Instagram to open Ursta settings.";
+"URSTA_GEN_SHAKE_ENTRY_TITLE" = "Shake to Open Ursta";
+"URSTA_GEN_THREE_FINGER_ENTRY_HELP" = "Long-press with three fingers anywhere in Instagram to open Ursta settings.";
+"URSTA_GEN_THREE_FINGER_ENTRY_TITLE" = "Three-Finger Long Press";
 "URSTA_IG_SETTINGS_ENTRY_TITLE" = "Ursta Settings";
 "URSTA_INSTANTS_FULL_QUALITY_HELP" = "When uploading a photo Instant from Photos, Gallery or Files, downscale it to the camera frame with high-quality filtering instead of the default fast scaling, keeping edges and fine detail sharper. Instagram still receives the Instant at its normal camera size.";
 "URSTA_INSTANTS_FULL_QUALITY_TITLE" = "Full-Quality Photo Uploads";
