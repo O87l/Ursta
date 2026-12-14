@@ -220,6 +220,7 @@ static void UrstaThemeApplyGradient(UIView *view, NSUInteger scope) {
             }
         } else {
             layer.frame = view.bounds;
+            layer.zPosition = -1000.0;
             [view.layer insertSublayer:layer atIndex:0];
         }
     } else if (!UrstaThemeIsScrollSurface(view)) {
@@ -326,11 +327,9 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
                                     Class tabButtonClass, Class threadClass, Class composerClass,
                                     BOOL gradientOn, BOOL chatOn) {
     UrstaThemeTintView(window, primary, secondary);
-    if (gradientOn) {
-        UrstaThemeApplyGradient(window, UrstaThemeGradientScopeMain);
-    } else {
-        UrstaThemeRemoveGradient(window);
-    }
+    // Never paint the window itself: its layer sits above the root view's
+    // content in Instagram's hierarchy and would cover the whole UI.
+    UrstaThemeRemoveGradient(window);
     UIView *rootView = window.rootViewController.view;
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:window];
     while (stack.count > 0) {
