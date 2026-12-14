@@ -131,6 +131,16 @@ static NSString *const kUrstaThemeAppliedAppearances = @"appliedAppearances";
 // backgroundColor, recorded/applied like everything else.
 static NSString *const kUrstaThemeOriginalBarBackground = @"originalBarBackground";
 static NSString *const kUrstaThemeAppliedBarBackground = @"appliedBarBackground";
+// Marks a tint applied by the chat theme (thread root / composer), so it
+// can be restored when the chat theme turns off even if the view is no
+// longer recognisable as a chat surface (or no longer in a window).
+static NSString *const kUrstaThemeChatTint = @"chatTint";
+// Forced dark interface style on root/thread views while their gradient
+// is on (light-mode text would be unreadable on the dark purple):
+// original/applied UIUserInterfaceStyle plus which option(s) want it.
+static NSString *const kUrstaThemeOriginalOverrideStyle = @"originalOverrideStyle";
+static NSString *const kUrstaThemeAppliedOverrideStyle = @"appliedOverrideStyle";
+static NSString *const kUrstaThemeOverrideScope = @"overrideScope";
 
 // Which option put a gradient on a view, so turning one option off removes
 // exactly its gradients and leaves the other's alone.
@@ -165,12 +175,92 @@ static NSMutableDictionary *UrstaThemeStateForView(UIView *view, BOOL create) {
 
 static void UrstaThemeTintView(UIView *view, UIColor *primary, UIColor *secondary) {
     NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
+    // After a tint restore the originals are dropped (below), so the next
+    // tint captures whatever the view shows then, not a stale original.
+    if (!state[kUrstaThemeOriginalTint]) {
+        state[kUrstaThemeOriginalTint] = view.tintColor ?: (id)[NSNull null];
+    }
+    if ([view isKindOfClass:[UITabBar class]] &&
+        !state[kUrstaThemeOriginalUnselectedTint]) {
+        state[kUrstaThemeOriginalUnselectedTint] =
+            ((UITabBar *)view).unselectedItemTintColor ?: (id)[NSNull null];
+    }
     state[kUrstaThemeAppliedTint] = primary;
     view.tintColor = primary;
     if ([view isKindOfClass:[UITabBar class]]) {
         state[kUrstaThemeAppliedUnselectedTint] = secondary;
         ((UITabBar *)view).unselectedItemTintColor = secondary;
     }
+}
+
+// Restores only the tint (and tab-bar unselected tint), leaving any
+// gradient/bar state on the view intact. Used when one option turns off
+// (chat tint, a bar landing on an excluded system surface) while the
+// theme as a whole stays on. Same contract as everywhere: an original is
+// written back only over the exact color we applied.
+static void UrstaThemeRestoreTint(UIView *view) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
+    if (!state) {
+        return;
+    }
+    UIColor *applied = state[kUrstaThemeAppliedTint];
+    if (applied && [view.tintColor isEqual:applied]) {
+        id original = state[kUrstaThemeOriginalTint];
+        view.tintColor = [original isKindOfClass:[UIColor class]] ? original : nil;
+    }
+    if ([view isKindOfClass:[UITabBar class]]) {
+        UITabBar *tabBar = (UITabBar *)view;
+        UIColor *appliedUnselected = state[kUrstaThemeAppliedUnselectedTint];
+        if (appliedUnselected &&
+            [tabBar.unselectedItemTintColor isEqual:appliedUnselected]) {
+            id original = state[kUrstaThemeOriginalUnselectedTint];
+            tabBar.unselectedItemTintColor =
+                [original isKindOfClass:[UIColor class]] ? original : nil;
+        }
+    }
+    [state removeObjectForKey:kUrstaThemeAppliedTint];
+    [state removeObjectForKey:kUrstaThemeOriginalTint];
+    [state removeObjectForKey:kUrstaThemeAppliedUnselectedTint];
+    [state removeObjectForKey:kUrstaThemeOriginalUnselectedTint];
+    [state removeObjectForKey:kUrstaThemeChatTint];
+}
+
+// Forces dark appearance on a root/thread view while its gradient is on,
+// so Instagram's dynamic colors resolve to their dark variants (light
+// text on the dark purple) instead of light-mode black-on-purple. The
+// trait propagates to subviews; presented sheets and the keyboard hang
+// off the window, not the root view, and are unaffected. The exact
+// original style is recorded and restored, but only while the view still
+// shows the dark style we applied -- if Instagram set its own override
+// meanwhile, that newer value is adopted as the original on the next
+// apply and wins on removal.
+static void UrstaThemeApplyDarkOverride(UIView *view, NSUInteger scope) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
+    state[kUrstaThemeOverrideScope] = @(scope);
+    NSNumber *applied = state[kUrstaThemeAppliedOverrideStyle];
+    if (applied && view.overrideUserInterfaceStyle == (UIUserInterfaceStyle)applied.integerValue) {
+        return; // Already showing our override; original already recorded.
+    }
+    state[kUrstaThemeOriginalOverrideStyle] = @(view.overrideUserInterfaceStyle);
+    state[kUrstaThemeAppliedOverrideStyle] = @(UIUserInterfaceStyleDark);
+    view.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+}
+
+static void UrstaThemeRemoveDarkOverride(UIView *view) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
+    NSNumber *applied = state[kUrstaThemeAppliedOverrideStyle];
+    if (!applied) {
+        return;
+    }
+    if (view.overrideUserInterfaceStyle == (UIUserInterfaceStyle)applied.integerValue) {
+        NSNumber *original = state[kUrstaThemeOriginalOverrideStyle];
+        view.overrideUserInterfaceStyle = original
+            ? (UIUserInterfaceStyle)original.integerValue
+            : UIUserInterfaceStyleUnspecified;
+    }
+    [state removeObjectForKey:kUrstaThemeOriginalOverrideStyle];
+    [state removeObjectForKey:kUrstaThemeAppliedOverrideStyle];
+    [state removeObjectForKey:kUrstaThemeOverrideScope];
 }
 
 // MARK: - Purple gradient background
@@ -305,9 +395,20 @@ static void UrstaThemeApplyGradient(UIView *view, NSUInteger scope) {
         }
     } else {
         if (container.superview != view) {
+            // Pin to the edges with constraints (not autoresizing + a
+            // frame set here): the container then tracks every resize
+            // exactly, including ones no apply pass observes. Constraints
+            // to the old superview die with removeFromSuperview, so
+            // re-adding them on each fresh insert cannot accumulate.
+            container.translatesAutoresizingMaskIntoConstraints = NO;
             [view insertSubview:container atIndex:0];
+            [NSLayoutConstraint activateConstraints:@[
+                [container.topAnchor constraintEqualToAnchor:view.topAnchor],
+                [container.leadingAnchor constraintEqualToAnchor:view.leadingAnchor],
+                [container.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
+                [container.trailingAnchor constraintEqualToAnchor:view.trailingAnchor],
+            ]];
         }
-        container.frame = view.bounds;
         // Behind every sibling regardless of insertion order, so content
         // Instagram inserts at index 0 later is never covered.
         container.layer.zPosition = -1000.0;
@@ -509,28 +610,12 @@ static void UrstaThemeRestoreView(UIView *view) {
     UrstaThemeRemoveGradient(view);
     UrstaThemeRemoveBarBackground(view);
     UrstaThemeRemoveCustomTabBarBackground(view);
-    NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
-    if (!state) {
-        return;
-    }
-    // Only write an original back over the exact color we applied. A view
+    UrstaThemeRemoveDarkOverride(view);
+    // Only writes an original back over the exact color we applied. A view
     // we never tinted (gradient-only state) or one Instagram recolored
     // meanwhile keeps its current tint -- restoring there would clobber
     // Instagram's newer color with a stale captured one.
-    UIColor *applied = state[kUrstaThemeAppliedTint];
-    if (applied && [view.tintColor isEqual:applied]) {
-        id original = state[kUrstaThemeOriginalTint];
-        view.tintColor = [original isKindOfClass:[UIColor class]] ? original : nil;
-    }
-    if ([view isKindOfClass:[UITabBar class]]) {
-        UITabBar *tabBar = (UITabBar *)view;
-        UIColor *appliedUnselected = state[kUrstaThemeAppliedUnselectedTint];
-        if (appliedUnselected &&
-            [tabBar.unselectedItemTintColor isEqual:appliedUnselected]) {
-            id original = state[kUrstaThemeOriginalUnselectedTint];
-            tabBar.unselectedItemTintColor = [original isKindOfClass:[UIColor class]] ? original : nil;
-        }
-    }
+    UrstaThemeRestoreTint(view);
     objc_setAssociatedObject(view, kUrstaThemeStateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
@@ -597,6 +682,64 @@ static BOOL UrstaThemeViewIsExcludedSurface(UIView *view) {
            [nearestClass hasPrefix:@"PH"];
 }
 
+// A table/collection nested inside a cell (carousel, grid row) is content,
+// not a top-level surface: painting it would put purple behind one cell's
+// content and clear its background. Only top-level scroll surfaces paint.
+static BOOL UrstaThemeViewHasCellAncestor(UIView *view) {
+    for (UIView *ancestor = view.superview; ancestor;
+         ancestor = ancestor.superview) {
+        if ([ancestor isKindOfClass:[UITableViewCell class]] ||
+            [ancestor isKindOfClass:[UICollectionViewCell class]]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+// Recognised WITHOUT the chat-theme gate, so turning the chat theme off
+// can still find these views and restore their tint.
+static BOOL UrstaThemeViewIsChatTintSurface(UIView *view, Class threadClass,
+                                            Class composerClass) {
+    if (UrstaThemeViewIsThreadRoot(view, threadClass)) {
+        return YES;
+    }
+    return composerClass && [view isKindOfClass:composerClass] &&
+           UrstaThemeViewIsInThread(view, threadClass);
+}
+
+// Bar variant of the excluded-surface check. A bar's nearest view
+// controller is its container (navigation/tab controller), so the whole
+// responder chain is walked and plain UIKit containers are transparent:
+// a share sheet's bar resolves through its UINavigationController to
+// UIActivityViewController and is excluded, while Instagram's bars
+// resolve through their containers to IG controllers and are not. Our
+// own settings (SPK) are reported separately by the caller, which keeps
+// the preset tint there instead of restoring.
+static BOOL UrstaThemeBarIsOnExcludedSystemSurface(UIView *view) {
+    for (UIResponder *responder = view; responder;
+         responder = responder.nextResponder) {
+        if (![responder isKindOfClass:[UIViewController class]]) {
+            continue;
+        }
+        UIViewController *controller = (UIViewController *)responder;
+        if ([controller isKindOfClass:[UINavigationController class]] ||
+            [controller isKindOfClass:[UITabBarController class]] ||
+            [controller isKindOfClass:[UISplitViewController class]] ||
+            [controller isKindOfClass:[UIPageViewController class]]) {
+            continue;
+        }
+        NSString *className = NSStringFromClass([controller class]);
+        if ([className hasPrefix:@"UI"] || [className hasPrefix:@"_UI"] ||
+            [className hasPrefix:@"PH"]) {
+            return YES;
+        }
+        // First real (non-container) controller decides: Instagram's own
+        // screen means the bar is Instagram's, whatever sits above it.
+        return NO;
+    }
+    return NO;
+}
+
 // Iterative walk (feed hierarchies are deep). Only the window itself and
 // known UIKit bars / Instagram's tab-bar buttons are tinted; everything else
 // inherits the window tint where Instagram left its own tint unset. The
@@ -609,6 +752,21 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
                                     Class tabButtonClass, NSArray<Class> *tabBarClasses,
                                     Class threadClass, Class composerClass,
                                     BOOL gradientOn, BOOL chatOn) {
+    if (window.windowLevel != UIWindowLevelNormal) {
+        // Keyboard, alert and other system windows: never tint or paint
+        // them, and revert anything of ours that landed there while the
+        // window was (or appeared) normal.
+        NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:window];
+        while (stack.count > 0) {
+            UIView *view = stack.lastObject;
+            [stack removeLastObject];
+            if (UrstaThemeStateForView(view, NO)) {
+                UrstaThemeRestoreView(view);
+            }
+            [stack addObjectsFromArray:view.subviews];
+        }
+        return;
+    }
     UrstaThemeTintView(window, primary, secondary);
     // Never paint the window itself: its layer sits above the root view's
     // content in Instagram's hierarchy and would cover the whole UI.
@@ -625,33 +783,49 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
         UIView *view = stack.lastObject;
         [stack removeLastObject];
         if (view != window) {
-            BOOL isThreadRoot = chatOn && UrstaThemeViewIsThreadRoot(view, threadClass);
+            // Detected without the chatOn gate: with the chat theme off
+            // these views must still be found so their chat tint and
+            // gradient are restored instead of leaking.
+            BOOL isThreadRoot = UrstaThemeViewIsThreadRoot(view, threadClass);
             BOOL isBar = [view isKindOfClass:[UITabBar class]] ||
                          [view isKindOfClass:[UINavigationBar class]] ||
                          [view isKindOfClass:[UIToolbar class]];
             BOOL isTabButton = tabButtonClass && [view isKindOfClass:tabButtonClass];
             BOOL isCustomTabBar = UrstaThemeIsCustomTabBar(view, tabBarClasses);
-            BOOL isComposer = chatOn && composerClass &&
-                              [view isKindOfClass:composerClass] &&
-                              UrstaThemeViewIsInThread(view, threadClass);
+            BOOL isChatSurface = isThreadRoot ||
+                (composerClass && [view isKindOfClass:composerClass] &&
+                 UrstaThemeViewIsInThread(view, threadClass));
             // Own settings bars are not painted purple, so they also keep
             // the preset tint -- white on their unpainted background
-            // would make their buttons invisible.
+            // would make their buttons invisible. Bars on excluded
+            // system surfaces (share sheet, pickers, alerts) are neither
+            // painted nor tinted: their tint is restored outright.
             BOOL ownSettingsBar = (isBar || isTabButton || isCustomTabBar) &&
                                   UrstaThemeViewIsOwnSettings(view);
-            if (isBar || isTabButton || isCustomTabBar) {
+            BOOL excludedBar = (isBar || isTabButton || isCustomTabBar) &&
+                               !ownSettingsBar &&
+                               UrstaThemeBarIsOnExcludedSystemSurface(view);
+            if (excludedBar) {
+                UrstaThemeRestoreTint(view);
+            } else if (isBar || isTabButton || isCustomTabBar) {
                 UrstaThemeTintView(view,
                                    ownSettingsBar ? primary : barPrimary,
                                    ownSettingsBar ? secondary : barSecondary);
-            } else if (isThreadRoot || isComposer) {
-                UrstaThemeTintView(view, [UIColor whiteColor],
-                                   UrstaThemeBarSecondaryColor());
+            } else if (isChatSurface) {
+                if (chatOn) {
+                    UrstaThemeTintView(view, [UIColor whiteColor],
+                                       UrstaThemeBarSecondaryColor());
+                    UrstaThemeStateForView(view, YES)[kUrstaThemeChatTint] = @YES;
+                } else if (UrstaThemeStateForView(view, NO)[kUrstaThemeChatTint]) {
+                    UrstaThemeRestoreTint(view);
+                }
             }
             if (isBar || isCustomTabBar) {
-                // Own settings bars keep Instagram's/our own background;
-                // every other bar is purple exactly while the main
-                // gradient is on, and restored the moment it turns off.
-                BOOL paintBar = gradientOn && !ownSettingsBar;
+                // Own settings and excluded system bars keep their own
+                // background; every other bar is purple exactly while
+                // the main gradient is on, and restored the moment it
+                // turns off.
+                BOOL paintBar = gradientOn && !ownSettingsBar && !excludedBar;
                 if (isBar) {
                     if (paintBar) {
                         UrstaThemeApplyBarBackground(view);
@@ -678,13 +852,34 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
                 if (inThread) {
                     scope |= UrstaThemeGradientScopeChat;
                 }
+                BOOL excluded = UrstaThemeViewIsExcludedSurface(view);
+                // Only top-level scroll surfaces paint; a table/collection
+                // nested in a cell is that cell's content.
+                BOOL nestedInCell = isScrollSurface &&
+                                    UrstaThemeViewHasCellAncestor(view);
                 BOOL desired = ((gradientOn && (scope & UrstaThemeGradientScopeMain)) ||
                                 (chatOn && (scope & UrstaThemeGradientScopeChat))) &&
-                               !UrstaThemeViewIsExcludedSurface(view);
+                               !excluded && !nestedInCell;
                 if (desired) {
                     UrstaThemeApplyGradient(view, scope);
                 } else {
                     UrstaThemeRemoveGradient(view);
+                }
+                // Root/thread views force dark appearance while their
+                // gradient is on, so light-mode dynamic colors do not
+                // render black-on-purple. Scroll surfaces inherit the
+                // trait from the root/thread view above them.
+                NSUInteger overrideScope = 0;
+                if (view == rootView && gradientOn) {
+                    overrideScope |= UrstaThemeGradientScopeMain;
+                }
+                if (isThreadRoot && chatOn) {
+                    overrideScope |= UrstaThemeGradientScopeChat;
+                }
+                if (overrideScope && !excluded) {
+                    UrstaThemeApplyDarkOverride(view, overrideScope);
+                } else if (view == rootView || isThreadRoot) {
+                    UrstaThemeRemoveDarkOverride(view);
                 }
             }
         }
@@ -692,37 +887,154 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
     }
 }
 
+// MARK: - Re-apply on navigation
+//
+// Pushing a screen creates new bars/tables/collections that no
+// notification announces. A single UIView didMoveToWindow hook watches
+// for exactly the surface classes the walk paints/tints and schedules a
+// coalesced re-apply; everything else (including our own gradient
+// container, a plain UIView) is filtered out before any work happens, so
+// applying -- which only inserts that container, sets backgroundViews,
+// tints and appearances, never adds a window or a filtered surface --
+// cannot retrigger itself. The hook is installed unconditionally but
+// self-gates on a cached enabled flag (one load, no preference read) so
+// it costs nothing while the theme is off and starts working the moment
+// the settings toggle applies the theme. A UIWindow
+// traitCollectionDidChange hook covers light/dark flips the same way;
+// the dark override is set on root/thread views, never the window, so it
+// cannot feed back into that hook either.
+
+static BOOL UrstaThemeEnabledCached;
+static BOOL UrstaThemeApplying;
+static BOOL UrstaThemeReapplyPending;
+static BOOL UrstaThemeReapplyNeededAfterApply;
+
+static void UrstaThemeApplyOnMainQueue(void);
+static void UrstaThemeApplyOnMainQueueBody(void);
+
+static void UrstaThemeScheduleReapply(void) {
+    if (!UrstaThemeEnabledCached || UrstaThemeReapplyPending) {
+        return;
+    }
+    if (UrstaThemeApplying) {
+        // A filtered surface landed mid-apply, after the walk may have
+        // passed it: run once more when this apply finishes.
+        UrstaThemeReapplyNeededAfterApply = YES;
+        return;
+    }
+    UrstaThemeReapplyPending = YES;
+    // Debounced: a push animation adds its surfaces over several frames;
+    // one apply after they settle replaces one per surface.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+                       UrstaThemeReapplyPending = NO;
+                       if (UrstaThemeEnabledCached) {
+                           UrstaThemeApplyOnMainQueue();
+                       }
+                   });
+}
+
 static void UrstaThemeApplyOnMainQueue(void) {
+    if (UrstaThemeApplying) {
+        UrstaThemeReapplyNeededAfterApply = YES;
+        return;
+    }
+    UrstaThemeApplying = YES;
+    UrstaThemeApplyOnMainQueueBody();
+    UrstaThemeApplying = NO;
+    if (UrstaThemeReapplyNeededAfterApply) {
+        UrstaThemeReapplyNeededAfterApply = NO;
+        UrstaThemeScheduleReapply();
+    }
+}
+
+typedef void (*UrstaThemeVoidIMP)(id, SEL);
+static UrstaThemeVoidIMP UrstaThemeOriginalDidMoveToWindow;
+
+static void UrstaThemeDidMoveToWindow(UIView *view, SEL _cmd) {
+    if (UrstaThemeOriginalDidMoveToWindow) {
+        UrstaThemeOriginalDidMoveToWindow(view, _cmd);
+    }
+    if (!UrstaThemeEnabledCached) {
+        return;
+    }
+    UIWindow *window = view.window;
+    if (!window || window.windowLevel != UIWindowLevelNormal) {
+        return;
+    }
+    if (![view isKindOfClass:[UITableView class]] &&
+        ![view isKindOfClass:[UICollectionView class]] &&
+        ![view isKindOfClass:[UINavigationBar class]] &&
+        ![view isKindOfClass:[UIToolbar class]] &&
+        ![view isKindOfClass:[UITabBar class]]) {
+        return;
+    }
+    // Cell-nested scroll surfaces churn on every reuse and are never
+    // painted; they must not schedule applies either.
+    if (UrstaThemeViewHasCellAncestor(view)) {
+        return;
+    }
+    UrstaThemeScheduleReapply();
+}
+
+typedef void (*UrstaThemeTraitIMP)(id, SEL, UITraitCollection *);
+static UrstaThemeTraitIMP UrstaThemeOriginalTraitCollectionDidChange;
+
+static void UrstaThemeTraitCollectionDidChange(UIWindow *window, SEL _cmd,
+                                               UITraitCollection *previous) {
+    if (UrstaThemeOriginalTraitCollectionDidChange) {
+        UrstaThemeOriginalTraitCollectionDidChange(window, _cmd, previous);
+    }
+    if (!UrstaThemeEnabledCached ||
+        window.windowLevel != UIWindowLevelNormal ||
+        previous.userInterfaceStyle == window.traitCollection.userInterfaceStyle) {
+        return;
+    }
+    UrstaThemeScheduleReapply();
+}
+
+// Same manual swizzle shape as SPKIGAlertPresenter: add the method to the
+// class if it only inherits it, otherwise replace its implementation;
+// either way the original IMP is kept and always called first.
+static void UrstaThemeSwizzle(Class cls, SEL selector, IMP replacement,
+                              IMP *original) {
+    Method method = cls ? class_getInstanceMethod(cls, selector) : NULL;
+    if (!method) {
+        return;
+    }
+    const char *types = method_getTypeEncoding(method);
+    IMP originalIMP = method_getImplementation(method);
+    if (class_addMethod(cls, selector, replacement, types)) {
+        *original = originalIMP;
+    } else {
+        *original = method_setImplementation(method, replacement);
+    }
+}
+
+static void UrstaThemeInstallNavigationHooks(void) {
+    UrstaThemeSwizzle([UIView class], @selector(didMoveToWindow),
+                      (IMP)UrstaThemeDidMoveToWindow,
+                      (IMP *)&UrstaThemeOriginalDidMoveToWindow);
+    UrstaThemeSwizzle([UIWindow class],
+                      @selector(traitCollectionDidChange:),
+                      (IMP)UrstaThemeTraitCollectionDidChange,
+                      (IMP *)&UrstaThemeOriginalTraitCollectionDidChange);
+}
+
+static void UrstaThemeApplyOnMainQueueBody(void) {
     // getBoolPref already honors the master "disable all" overlay via the
     // registered default (NO); safe-startup mode is checked explicitly.
     if (![SPKUtils getBoolPref:kUrstaThemeEnabledKey] || SPKStabilityGuardIsSafeStartupMode()) {
+        UrstaThemeEnabledCached = NO;
         UrstaThemeRevertAll();
         return;
     }
+    UrstaThemeEnabledCached = YES;
     const UrstaThemePreset *preset = UrstaThemeCurrentPreset();
     UIColor *primary = UrstaThemePrimaryColor(preset);
     UIColor *secondary = UrstaThemeSecondaryColor(preset);
     BOOL gradientOn = [SPKUtils getBoolPref:kUrstaThemeGradientKey];
     BOOL chatOn = [SPKUtils getBoolPref:kUrstaThemeChatKey];
-    // Gradients/bar backgrounds on views no longer in a window (discarded
-    // screens) cannot be reached by the walk; drop the ones whose option
-    // just turned off so a reused view cannot resurface still painted.
-    for (UIView *view in UrstaThemeTintedViews().allObjects) {
-        NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
-        if (!gradientOn) {
-            UrstaThemeRemoveBarBackground(view);
-            UrstaThemeRemoveCustomTabBarBackground(view);
-        }
-        if (!state[kUrstaThemeGradientContainer]) {
-            continue;
-        }
-        NSUInteger scope = [state[kUrstaThemeGradientScope] unsignedIntegerValue];
-        BOOL keep = (gradientOn && (scope & UrstaThemeGradientScopeMain)) ||
-                    (chatOn && (scope & UrstaThemeGradientScopeChat));
-        if (!keep) {
-            UrstaThemeRemoveGradient(view);
-        }
-    }
     // Resolved by name and nil-checked: if a future Instagram renames the
     // classes, tab buttons fall back to inheriting the window tint and the
     // chat theme does not apply.
@@ -739,6 +1051,45 @@ static void UrstaThemeApplyOnMainQueue(void) {
     }
     Class threadClass = NSClassFromString(@"IGDirectThreadViewController");
     Class composerClass = objc_getClass("IGDirectComposer");
+    // Gradients/bar backgrounds/chat tints/dark overrides on views no
+    // longer in a window (discarded screens) cannot be reached by the
+    // walk; drop the ones whose option just turned off -- or whose view
+    // stopped being a chat surface -- so a reused view cannot resurface
+    // still painted or white-tinted.
+    for (UIView *view in UrstaThemeTintedViews().allObjects) {
+        NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
+        if (!state) {
+            continue;
+        }
+        if (!gradientOn) {
+            UrstaThemeRemoveBarBackground(view);
+            UrstaThemeRemoveCustomTabBarBackground(view);
+        }
+        if (state[kUrstaThemeChatTint] &&
+            (!chatOn ||
+             !UrstaThemeViewIsChatTintSurface(view, threadClass, composerClass))) {
+            UrstaThemeRestoreTint(view);
+        }
+        if (state[kUrstaThemeAppliedOverrideStyle]) {
+            NSUInteger overrideScope =
+                [state[kUrstaThemeOverrideScope] unsignedIntegerValue];
+            BOOL keepOverride =
+                (gradientOn && (overrideScope & UrstaThemeGradientScopeMain)) ||
+                (chatOn && (overrideScope & UrstaThemeGradientScopeChat));
+            if (!keepOverride) {
+                UrstaThemeRemoveDarkOverride(view);
+            }
+        }
+        if (!state[kUrstaThemeGradientContainer]) {
+            continue;
+        }
+        NSUInteger scope = [state[kUrstaThemeGradientScope] unsignedIntegerValue];
+        BOOL keep = (gradientOn && (scope & UrstaThemeGradientScopeMain)) ||
+                    (chatOn && (scope & UrstaThemeGradientScopeChat));
+        if (!keep) {
+            UrstaThemeRemoveGradient(view);
+        }
+    }
     for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
         if (![scene isKindOfClass:[UIWindowScene class]]) {
             continue;
@@ -767,9 +1118,12 @@ void SPKInstallUrstaThemeHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
-        // No swizzling: re-apply on the moments new windows/bars can appear
-        // or the effective preference can change. New bars pushed between
-        // applies still inherit the window tint.
+        // Re-apply on the moments new windows can appear or the
+        // effective preference can change, plus the navigation hooks
+        // above for surfaces pushed between those moments. No Instagram
+        // class is swizzled -- only UIView/UIWindow, gated on the theme
+        // being enabled.
+        UrstaThemeInstallNavigationHooks();
         for (NSNotificationName name in @[
                  UrstaThemeDidChangeNotification,
                  UIApplicationDidBecomeActiveNotification,

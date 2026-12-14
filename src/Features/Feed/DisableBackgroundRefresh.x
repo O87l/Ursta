@@ -1,6 +1,7 @@
 // Disable feed/reels retap refresh on newer Instagram versions, and disable
 // background feed refresh intervals.
 
+#import "../../App/SPKStabilityGuard.h"
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 #import <objc/runtime.h>
@@ -240,6 +241,8 @@ static void SPKInstallRefreshUtilityHooks(void) {
 // init/getter hooks are dead there — and every override re-checks the pref at
 // call time, so installing early and unconditionally is both correct and cheap.
 %ctor {
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode())
+        return;
     SPKInstallRefreshUtilityHooks();
     %init(SPKBackgroundRefreshHooks);
 }

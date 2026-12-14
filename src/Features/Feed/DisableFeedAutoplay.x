@@ -1,3 +1,4 @@
+#import "../../App/SPKStabilityGuard.h"
 #import "../../Utils.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -130,6 +131,8 @@ static void SPKHookFeedVideoCell(void) {
 // hook system (0.35s after didFinishLaunching) was also too late. %ctor
 // runs at dylib load, before any IG classes are instantiated.
 %ctor {
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode())
+        return;
     SPKHookFeedPlaybackStrategy();
     SPKHookFeedVideoCell();
     // Both are Swift classes that can register after dylib init; retry on the

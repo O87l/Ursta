@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <UserNotifications/UserNotifications.h>
 
+#import "../../App/SPKStabilityGuard.h"
 #import "../../Utils.h"
 
 // Sideloaded Instagram delivers some notifications twice: the system shows the
@@ -100,6 +101,8 @@ static void SPKInstallFixDuplicateNotificationsHooksNow(void) {
 // in place. Hooking one system class is cheap enough to do here, and the pref
 // is still read per call, so this costs nothing when the feature is off.
 %ctor {
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode())
+        return;
     SPKInstallFixDuplicateNotificationsHooksNow();
 }
 

@@ -1240,6 +1240,18 @@ static CGFloat SPKSettingsHeaderTextCenterOffsetFromBottom(void) {
 
     if (row.switchChangeHandler) {
         row.switchChangeHandler(sender.isOn);
+        // Same install step as the plain pref-backed branch below: a handler
+        // row that persists a feature pref (and posts its change notice)
+        // still needs the feature's hooks installed when turned on, or the
+        // feature stays inert until relaunch. Installers are idempotent.
+        // Gated on a real defaultsKey so non-pref rows (passcode lock, perf
+        // meter) don't trigger a pointless install pass. The restart prompt
+        // is deliberately NOT mirrored here: handler rows that need one
+        // prompt themselves (Liquid Glass), and hook-bisect rows rely on
+        // this branch skipping it.
+        if (sender.isOn && !row.requiresRestart && row.defaultsKey.length) {
+            SPKInstallEnabledFeatureHooks();
+        }
         if (row.action) {
             row.action();
         }
@@ -1357,6 +1369,14 @@ static CGFloat SPKSettingsHeaderTextCenterOffsetFromBottom(void) {
     }
 
     SPKLog(@"General", @"Menu changed: %@ = %@", writeKey, properties[@"value"]);
+
+    // Same install step as switchChanged: a menu value can be the gate an
+    // installer checks (e.g. Reels playback speed), so picking a non-default
+    // value must install that feature's hooks now, not at next launch.
+    // Installers are idempotent; requiresRestart menus prompt below instead.
+    if (!properties[@"requiresRestart"]) {
+        SPKInstallEnabledFeatureHooks();
+    }
 
     // A menu selection can gate another row's visibility (e.g. the Create Tab
     // toggle only shows for the Classic tab order). Only pay for a full rebuild

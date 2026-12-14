@@ -187,12 +187,16 @@ static void SPKPresenceHandleTypingStore(id store,
 %end
 
 void SPKInstallPresenceNotificationsHooksIfEnabled(void) {
+    // Checked before the dispatch_once: if the class has not registered yet,
+    // consuming the once here would disable presence hooks for the whole
+    // launch. Returning early leaves a later registry/account-change call
+    // free to retry.
+    if (!%c(IGPresenceManager)) {
+        SPKLog(@"Presence", @"[Sparkle Presence] IGPresenceManager unavailable, activity notifications inactive");
+        return;
+    }
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        if (!%c(IGPresenceManager)) {
-            SPKLog(@"Presence", @"[Sparkle Presence] IGPresenceManager unavailable, activity notifications inactive");
-            return;
-        }
         %init;
         SEL upcSelector = @selector(handleUPCRealtimePresenceUpdateForUserPk:isActive:lastActivityAtMs:capabilities:correlationId:);
         if ([%c(IGPresenceManager) instancesRespondToSelector:upcSelector]) {

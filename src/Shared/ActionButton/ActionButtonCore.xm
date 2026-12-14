@@ -1350,7 +1350,7 @@ static NSURL *SPKURLFromAssetLikeObject(id object, BOOL videoHint) {
                 return url;
         }
     } else {
-        SEL imageURLForWidth = NSSelectorFromString(SPKL(@"ACTION_BUTTON_ACTION_BUTTON_CORE_IMAGEURLFORWIDTH_TEXT"));
+        SEL imageURLForWidth = NSSelectorFromString(@"imageURLForWidth:");
         if ([object respondsToSelector:imageURLForWidth]) {
             NSURL *url = ((id (*)(id, SEL, CGFloat))objc_msgSend)(object, imageURLForWidth, 100000.0);
             if ([url isKindOfClass:[NSURL class]])

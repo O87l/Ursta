@@ -11,6 +11,17 @@
 static const char kSPKCellSectionControllerAssocKey = 0;
 static const char kSPKOverlayPollViewsAssocKey = 0;
 
+// Weak box for the cell -> section-controller association. ASSIGN left a
+// dangling pointer if the controller died before the cell; RETAIN risks a
+// cycle if the controller (transitively) retains its cells. The box is
+// retained by the cell and zeroes out when the controller goes away.
+@interface SPKWeakSectionControllerBox : NSObject
+@property (nonatomic, weak) id sectionController;
+@end
+
+@implementation SPKWeakSectionControllerBox
+@end
+
 // Register a poll sticker against its enclosing overlay so the overlay's
 // layoutSubviews can re-apply vote badges to just that view, instead of
 // walking the entire overlay subtree on every layout pass (the overwhelmingly
@@ -222,7 +233,8 @@ static id SPKFindMediaForPollView(UIView *pollView) {
     }
 
     if (parentCell) {
-        id sectionController = objc_getAssociatedObject(parentCell, &kSPKCellSectionControllerAssocKey);
+        SPKWeakSectionControllerBox *box = objc_getAssociatedObject(parentCell, &kSPKCellSectionControllerAssocKey);
+        id sectionController = [box isKindOfClass:[SPKWeakSectionControllerBox class]] ? box.sectionController : nil;
         if (sectionController) {
             id media = SPKCallMaybe(sectionController, @"currentStoryItem") ?: SPKCallMaybe(sectionController, @"model");
             if (media)
@@ -355,8 +367,11 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
 %hook IGStoryFullscreenSectionController
 - (id)cellForItemAtIndex:(NSInteger)index {
     UICollectionViewCell *cell = %orig;
-    if (cell)
-        objc_setAssociatedObject(cell, &kSPKCellSectionControllerAssocKey, self, OBJC_ASSOCIATION_ASSIGN);
+    if (cell) {
+        SPKWeakSectionControllerBox *box = [SPKWeakSectionControllerBox new];
+        box.sectionController = self;
+        objc_setAssociatedObject(cell, &kSPKCellSectionControllerAssocKey, box, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     return cell;
 }
 %end
@@ -364,8 +379,11 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
 %hook IGStorySectionController
 - (id)cellForItemAtIndex:(NSInteger)index {
     UICollectionViewCell *cell = %orig;
-    if (cell)
-        objc_setAssociatedObject(cell, &kSPKCellSectionControllerAssocKey, self, OBJC_ASSOCIATION_ASSIGN);
+    if (cell) {
+        SPKWeakSectionControllerBox *box = [SPKWeakSectionControllerBox new];
+        box.sectionController = self;
+        objc_setAssociatedObject(cell, &kSPKCellSectionControllerAssocKey, box, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     return cell;
 }
 %end

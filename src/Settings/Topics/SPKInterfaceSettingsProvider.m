@@ -162,6 +162,19 @@
             return tabBarBehavior;
         };
 
+        // Messages-only tab bar / header button rows apply on every iOS
+        // version, so both branches below include them.
+        SPKSetting *(^hideTabBarInMessagesCell)(void) = ^SPKSetting * {
+            return [SPKSetting switchCellWithTitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_TITLE")
+                                          subtitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_SUBTITLE")
+                                       defaultsKey:@"interface_hide_tab_bar_in_messages_only"];
+        };
+        SPKSetting *(^showHeaderButtonInMessagesCell)(void) = ^SPKSetting * {
+            return [SPKSetting switchCellWithTitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_TITLE")
+                                          subtitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_SUBTITLE")
+                                       defaultsKey:@"interface_show_header_button_in_messages_only"];
+        };
+
         if (SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"26.0")) {
             // Full Liquid Glass: real glass material, progressive blur, tab bar.
             SPKSetting *liquidGlass = [SPKSetting switchCellWithTitle:SPKL(@"INTERFACE_CAPTURE_LIQUID_GLASS_TITLE")
@@ -184,6 +197,8 @@
                           liquidGlass,
                           progressiveBlur,
                           tabBarBehaviorCell(),
+                          hideTabBarInMessagesCell(),
+                          showHeaderButtonInMessagesCell(),
                       ],
                                                 nil)];
         } else {
@@ -205,12 +220,8 @@
             [sections addObject:SPKTopicSection(SPKL(@"INTERFACE_TAB_BAR_HEADER"), @[
                           pillTabBar,
                           tabBarBehaviorCell(),
-                          [SPKSetting switchCellWithTitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_TITLE")
-                                              subtitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HIDE_TAB_BAR_SUBTITLE")
-                                           defaultsKey:@"interface_hide_tab_bar_in_messages_only"],
-                          [SPKSetting switchCellWithTitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_TITLE")
-                                              subtitle:SPKL(@"URSTA_INTERFACE_MESSAGES_ONLY_HEADER_BUTTON_SUBTITLE")
-                                           defaultsKey:@"interface_show_header_button_in_messages_only"],
+                          hideTabBarInMessagesCell(),
+                          showHeaderButtonInMessagesCell(),
                       ],
                                                 nil)];
         }

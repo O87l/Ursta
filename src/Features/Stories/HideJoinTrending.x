@@ -10,6 +10,7 @@
 // The controller class only exists on modern IG (435+/436+); on 410 the stories
 // midcard architecture is different, so the class guard makes this a clean no-op.
 
+#import "../../App/SPKStabilityGuard.h"
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 
@@ -40,6 +41,8 @@
 %end // group SPKHideStoryMidcardsHooks
 
 %ctor {
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode())
+        return;
     if (NSClassFromString(@"IGStoriesMidcardsController")) {
         %init(SPKHideStoryMidcardsHooks);
     }

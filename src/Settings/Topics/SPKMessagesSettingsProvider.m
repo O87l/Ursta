@@ -1,6 +1,7 @@
 #import "SPKStrings.h"
 #import "SPKMessagesSettingsProvider.h"
 
+#import "../../App/SPKStartupHooks.h"
 #import "../../Features/Messages/AccurateActiveStatus.h"
 #import "../../Features/Messages/DeletedMessagesLog/SPKDeletedMessagesViewController.h"
 #import "../../Features/Messages/UrstaMessagesInbox.h"
@@ -18,6 +19,48 @@ static NSString *const kSPKMessagesVideoCallConfirmKey = @"msgs_confirm_video_ca
 
 static NSArray *SPKMessagesSettingsSections(void);
 static NSArray *SPKActivityNotificationsSettingsSections(void);
+
+// Ghost Mode master switch: snapshot the seven subkey values when turning on
+// so turning it off restores the user's prior choices instead of clobbering
+// them all to NO. The snapshot lives in prefs (same per-account scoping as
+// the subkeys) so either Ghost Mode row (here or Security & Privacy) can
+// restore it. Raw SPKPreferenceObjectForKey reads, not getBoolPref:, so the
+// snapshot holds the stored values even while the master kill switch
+// overlay would report registered defaults.
+static void UrstaGhostModeApply(void) {
+    static NSString *const snapshotKey = @"ursta_ghost_mode_prior_values";
+    NSArray<NSString *> *keys = @[ @"msgs_disable_typing",
+                                   @"msgs_manual_seen",
+                                   @"msgs_manual_visual_seen",
+                                   @"stories_manual_seen",
+                                   @"msgs_disable_screenshot_detection",
+                                   @"msgs_hide_vanish_screenshot",
+                                   @"instants_allow_screenshot" ];
+    if ([SPKPreferenceObjectForKey(@"ursta_ghost_mode") boolValue]) {
+        NSMutableDictionary *prior = [NSMutableDictionary dictionary];
+        for (NSString *key in keys) {
+            prior[key] = @([SPKPreferenceObjectForKey(key) boolValue]);
+        }
+        SPKPreferenceSetObject(prior, snapshotKey);
+        for (NSString *key in keys) {
+            SPKPreferenceSetObject(@YES, key);
+        }
+    } else {
+        id snapshot = SPKPreferenceObjectForKey(snapshotKey);
+        NSDictionary *prior = [snapshot isKindOfClass:[NSDictionary class]] ? snapshot : nil;
+        for (NSString *key in keys) {
+            id value = prior[key];
+            // No snapshot (Ghost Mode was turned on by an older build):
+            // fall back to turning the subkeys off.
+            SPKPreferenceSetObject([value respondsToSelector:@selector(boolValue)] ? @([value boolValue]) : @NO, key);
+        }
+        SPKPreferenceSetObject(@{}, snapshotKey);
+    }
+    // switchChanged installs feature hooks before row.action runs, i.e.
+    // before the subkeys above are written; install again now that they
+    // hold their new values.
+    SPKInstallEnabledFeatureHooks();
+}
 
 // A switch cell that stays visible but is disabled while the "Audio Downloads"
 // master toggle is off (keeping its stored value).
@@ -274,16 +317,7 @@ static NSArray *SPKMessagesSettingsSections(void) {
     ghostMode.helpText = SPKL(@"GHOST_MODE_HELP");
     ghostMode.reloadsTableOnSwitchChange = YES;
     ghostMode.action = ^{
-        BOOL on = [SPKUtils getBoolPref:@"ursta_ghost_mode"];
-        for (NSString *key in @[ @"msgs_disable_typing",
-                                 @"msgs_manual_seen",
-                                 @"msgs_manual_visual_seen",
-                                 @"stories_manual_seen",
-                                 @"msgs_disable_screenshot_detection",
-                                 @"msgs_hide_vanish_screenshot",
-                                 @"instants_allow_screenshot" ]) {
-            SPKPreferenceSetObject(@(on), key);
-        }
+        UrstaGhostModeApply();
     };
 
     // Ursta inbox tools: hidden chats, chat filters, activity log export.

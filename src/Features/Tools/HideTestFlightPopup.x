@@ -1,3 +1,4 @@
+#import "../../App/SPKStabilityGuard.h"
 #import "../../Utils.h"
 
 #import <Foundation/Foundation.h>
@@ -17,6 +18,8 @@
 %end
 
 %ctor {
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode())
+        return;
     BOOL shouldInit = YES;
 #if SPK_DEV
     shouldInit = [SPKUtils getBoolPref:@"tools_hide_testflight_popup"];

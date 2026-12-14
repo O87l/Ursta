@@ -331,6 +331,11 @@ static void SPKPresentGalleryPicker(UIViewController *presenter) {
 
 #pragma mark - IGStickerGalleryViewController (Photo Sticker Picker)
 
+// Grouped so the hooks install from the staged Stories surface (which honours
+// the master kill switch / safe mode) instead of auto-installing at dylib
+// load as ungrouped Logos hooks. Each hook still re-checks its pref per call.
+%group SPKStoryVideoStickerHooks
+
 %hook IGStickerGalleryViewController
 
 - (id)initWithUserSession:(id)session interfaceConfiguration:(id)configuration preferredMediaTypes:(NSArray *)types rangeStartDate:(id)startDate rangeEndDate:(id)endDate cameraDestination:(long long)destination {
@@ -402,11 +407,14 @@ static void SPKPresentGalleryPicker(UIViewController *presenter) {
 
 %end
 
+%end // group SPKStoryVideoStickerHooks
+
 #pragma mark - Installer
 
 void SPKInstallStoryVideoStickerHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
+        %init(SPKStoryVideoStickerHooks);
         SPKLog(kSPKCategory, @"Initialized");
     });
 }

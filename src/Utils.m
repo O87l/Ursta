@@ -2738,15 +2738,23 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
 }
 
 + (id)getIvarForObj:(id)obj name:(const char *)name {
+    if (!obj || !name)
+        return nil;
     Ivar ivar = class_getInstanceVariable(object_getClass(obj), name);
-    if (!ivar)
+    // object_getIvar on a non-object ivar reinterprets scalar/struct bits as a
+    // pointer; only object ivars (type encoding "@...") are safe to read as id.
+    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
+    if (!type || type[0] != '@')
         return nil;
 
     return object_getIvar(obj, ivar);
 }
 + (void)setIvarForObj:(id)obj name:(const char *)name value:(id)value {
+    if (!obj || !name)
+        return;
     Ivar ivar = class_getInstanceVariable(object_getClass(obj), name);
-    if (!ivar)
+    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
+    if (!type || type[0] != '@')
         return;
 
     object_setIvarWithStrongDefault(obj, ivar, value);

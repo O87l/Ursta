@@ -104,13 +104,22 @@ static void UrstaInstallPlusBenefitHooks(void) {
         SEL selector = NSSelectorFromString(name);
         BOOL isClassMethod = NO;
         Class hookClass = serviceClass;
-        if (class_getInstanceMethod(serviceClass, selector)) {
+        Method method = class_getInstanceMethod(serviceClass, selector);
+        if (method) {
             isClassMethod = NO;
-        } else if (class_getClassMethod(serviceClass, selector)) {
+        } else if ((method = class_getClassMethod(serviceClass, selector))) {
             isClassMethod = YES;
             hookClass = object_getClass(serviceClass);
         } else {
             SPKLog(@"General", @"[Ursta] Plus benefit flag %@ not implemented, skipping", name);
+            continue;
+        }
+        // Read the current IMP before hooking. Without a callable original
+        // the replacement could only answer NO when the pref is off, silently
+        // turning a real benefit off; skip the hook entirely in that case.
+        IMP existingIMP = method_getImplementation(method);
+        if (!existingIMP) {
+            SPKLog(@"General", @"[Ursta] Plus benefit flag %@ has no implementation, skipping", name);
             continue;
         }
         if (sUrstaPlusBenefitHookCount >= sizeof(sUrstaPlusBenefitHooks) / sizeof(sUrstaPlusBenefitHooks[0])) {
@@ -121,6 +130,12 @@ static void UrstaInstallPlusBenefitHooks(void) {
         entry->isClassMethod = isClassMethod;
         entry->original = NULL;
         MSHookMessageEx(hookClass, selector, (IMP)UrstaPlusBenefitReplacement, &entry->original);
+        if (!entry->original) {
+            // Hook landed but substrate handed back no original; the pre-hook
+            // IMP is the same implementation, so call through to it instead
+            // of falling through to NO when the pref is off.
+            entry->original = existingIMP;
+        }
         sUrstaPlusBenefitHookCount += 1;
         SPKLog(@"General", @"[Ursta] Hooked Plus benefit flag %@ (%@)",
                name, isClassMethod ? @"class" : @"instance");

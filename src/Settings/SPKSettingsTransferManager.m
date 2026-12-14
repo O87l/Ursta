@@ -112,7 +112,8 @@ static BOOL SPKIsSPKPreferenceKey(NSString *key) {
             @"downloads_",
             @"instants_",
             @"trim_",
-            @"main_"
+            @"main_",
+            @"ursta_"
         ];
     });
 

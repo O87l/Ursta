@@ -715,8 +715,11 @@ extern "C" void SPKInstallProfileActionButtonHooksIfEnabled(void) {
     if (![SPKUtils getBoolPref:@"profile_action_btn"])
         return;
 
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
+    // Not dispatch_once: if the Swift header class has not registered yet on
+    // the first attempt, the retry below (and later registry/account-change
+    // calls) must be able to run the attempt again. hooksInstalled is the
+    // once-guard; the lock keeps concurrent callers from double-hooking.
+    @synchronized([SPKProfileHeaderActionButton class]) {
         if (hooksInstalled)
             return;
 
@@ -761,5 +764,5 @@ extern "C" void SPKInstallProfileActionButtonHooksIfEnabled(void) {
                configureHooked ? @"YES" : @"NO",
                layoutHooked ? @"YES" : @"NO",
                hooksInstalled ? @"YES" : @"NO");
-    });
+    }
 }

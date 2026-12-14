@@ -1,3 +1,4 @@
+#import "../../App/SPKStabilityGuard.h"
 #import "../../AssetUtils.h"
 #import "SPKStrings.h"
 #import "../../InstagramHeaders.h"
@@ -70,7 +71,10 @@ static id spkIvar(id obj, const char *name) {
     if (!obj || !name)
         return nil;
     Ivar iv = class_getInstanceVariable([obj class], name);
-    if (!iv)
+    // object_getIvar on a non-object ivar reinterprets scalar/struct bits as a
+    // pointer; only object ivars (type encoding "@...") are safe to read as id.
+    const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
+    if (!type || type[0] != '@')
         return nil;
     @try {
         return object_getIvar(obj, iv);
@@ -83,7 +87,8 @@ static void spkSetIvar(id obj, const char *name, id value) {
     if (!obj || !name)
         return;
     Ivar iv = class_getInstanceVariable([obj class], name);
-    if (!iv)
+    const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
+    if (!type || type[0] != '@')
         return;
     @try {
         object_setIvar(obj, iv, value);
@@ -1581,6 +1586,8 @@ static BOOL spkHook(Class cls, SEL sel, IMP imp, IMP *orig) {
 }
 
 %ctor {
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode())
+        return;
     Class cacheCls = NSClassFromString(@"IGDirectCacheUpdatesApplicator");
     if (!spkHook(cacheCls, NSSelectorFromString(@"_applyThreadUpdates:completion:userAccess:"), (IMP)new_applyUpdatesUserAccess, (IMP *)&orig_applyUpdatesUserAccess) && !spkHook(cacheCls, NSSelectorFromString(@"_applyThreadUpdates:completion:"), (IMP)new_applyUpdatesCompletion, (IMP *)&orig_applyUpdatesCompletion)) {
         spkHook(cacheCls, NSSelectorFromString(@"_applyThreadUpdates:"), (IMP)new_applyUpdatesOnly, (IMP *)&orig_applyUpdatesOnly);

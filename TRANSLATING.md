@@ -2,7 +2,7 @@
 
 Sparkle ships its own localization bundle because it runs inside Instagram and cannot use Instagram's main localization table.
 
-**Sparkle ships English only.** Every other language lives in `translations/` as a community catalog, and reaches users in one of two ways:
+**Ursta ships English and Arabic.** Arabic lives in `resources/Sparkle.bundle/ar.lproj` (there is no `translations/ar.lproj`); every other language lives in `translations/` as a community catalog, and reaches users in one of two ways:
 
 - as a **language pack** the user installs from Settings, at any time, without waiting for a release;
 - by being **promoted into the shipped bundle** once a native speaker has reviewed it, after which it needs no pack at all.

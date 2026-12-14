@@ -5,6 +5,8 @@
 #import "SPKFlexLoader.h"
 #import "SPKPerfMeter.h"
 #import "SPKStabilityGuard.h"
+#import "SPKStartupHooks.h"
+#import "../Shared/Account/SPKAccountManager.h"
 #import "SPKStartupProfiler.h"
 #import "../Shared/Navigation/SPKTabConfiguration.h"
 
@@ -57,6 +59,17 @@ static BOOL SPKIsMessagesOnlyMode(void) {
 static void SPKScheduleStagedFeatureHooks(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
+        // Per-account prefs resolve against the new account after a switch, so
+        // re-run the enabled-feature installers: ones gated on a pref that was
+        // off (or whose target class was missing) for the previous account get
+        // their chance now. Installers are idempotent, and the master kill
+        // switch / safe mode is re-checked inside.
+        [[NSNotificationCenter defaultCenter] addObserverForName:SPKAccountDidChangeNotification
+                                                          object:nil
+                                                           queue:[NSOperationQueue mainQueue]
+                                                      usingBlock:^(__unused NSNotification *note) {
+                                                          SPKInstallEnabledFeatureHooks();
+                                                      }];
         BOOL msgOnly = SPKIsMessagesOnlyMode();
         
         NSTimeInterval generalDelay = 0.25;

@@ -6,23 +6,23 @@
 /// Primary resolution entry point. Called at action execution time only.
 /// @param header The QuickSnap header view (used to locate stack view for active index).
 /// @param reason Debug string: "media", "bulk", or "index".
-SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString *reason);
+FOUNDATION_EXPORT SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString *reason);
 
 /// Installs service/listener hooks. Called once at startup.
-void SPKInstallInstantsResolverHooks(void);
+FOUNDATION_EXPORT void SPKInstallInstantsResolverHooks(void);
 
 /// The snap currently on screen, resolved purely from the view hierarchy -- no snap
 /// store, no tracked index. IG pops the displayed snap off the store, so the store
 /// never contains the item being viewed; only the view knows. Pass any view in the
 /// viewer's window. Returns nil when no snap is displayed or its media hasn't loaded
 /// yet (callers should retry rather than treat it as "nothing to save").
-SPKInstantsResolvedSnap *SPKInstantsResolveActiveSnapInView(UIView *viewInHierarchy);
+FOUNDATION_EXPORT SPKInstantsResolvedSnap *SPKInstantsResolveActiveSnapInView(UIView *viewInHierarchy);
 
 /// Username of the instant currently on screen, read straight off the author label in
 /// the view hierarchy. Deliberately separate from the full snap resolution above: this
 /// touches no media at all, so it is cheap enough for menu construction, where
 /// resolving the snap itself could fall back to re-encoding the screen.
-NSString *SPKInstantsResolveCurrentAuthorUsername(UIView *viewInHierarchy);
+FOUNDATION_EXPORT NSString *SPKInstantsResolveCurrentAuthorUsername(UIView *viewInHierarchy);
 
 @interface SPKInstantsResolvedSnap : NSObject
 @property (nonatomic, strong) NSURL *sparkleMediaURL;
