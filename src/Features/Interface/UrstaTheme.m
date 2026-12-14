@@ -1,6 +1,7 @@
 #import "UrstaTheme.h"
 
 #import <objc/runtime.h>
+#import <string.h>
 #import <QuartzCore/QuartzCore.h>
 #import <PhotosUI/PhotosUI.h>
 
@@ -53,6 +54,7 @@ static const UrstaThemePreset kUrstaThemePresets[] = {
     {"sunset", "URSTA_THEME_PRESET_SUNSET", 0.882, 0.188, 0.424, 0.969, 0.467, 0.216, 0.169, 0.039, 0.102, 0.341, 0.078, 0.212, 0.541, 0.165, 0.071},
     {"pink", "URSTA_THEME_PRESET_PINK", 0.925, 0.282, 0.6, 0.976, 0.659, 0.831, 0.18, 0.039, 0.118, 0.361, 0.078, 0.251, 0.541, 0.165, 0.388},
     {"gold", "URSTA_THEME_PRESET_GOLD", 0.831, 0.686, 0.216, 0.961, 0.843, 0.431, 0.039, 0.039, 0.039, 0.11, 0.102, 0.071, 0.227, 0.196, 0.071},
+    {"custom", "URSTA_THEME_PRESET_CUSTOM", 0.486, 0.227, 0.929, 0.753, 0.518, 0.988, 0.102, 0.02, 0.2, 0.18, 0.039, 0.353, 0.29, 0.078, 0.51},
 };
 static const NSUInteger kUrstaThemePresetCount = sizeof(kUrstaThemePresets) / sizeof(kUrstaThemePresets[0]);
 
@@ -381,13 +383,85 @@ static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
     return layer;
 }
 
-static void UrstaThemeRefreshGradientColors(CAGradientLayer *layer) {
+// MARK: - Custom + per-surface colors
+//
+// The user can design their own gradient (three stops, UIColorPicker) and
+// give each main surface (feed/profile/explore/reels/messages) its own
+// color, from which a dark 3-stop gradient is derived. Stored as #RRGGBB
+// strings in prefs; absent = preset colors.
+
+static UIColor *UrstaThemeColorFromHex(NSString *hex) {
+    if (hex.length != 7 || ![hex hasPrefix:@"#"]) return nil;
+    unsigned int value = 0;
+    if (![[NSScanner scannerWithString:[hex substringFromIndex:1]] scanHexInt:&value]) return nil;
+    return [UIColor colorWithRed:((value >> 16) & 0xFF) / 255.0
+                           green:((value >> 8) & 0xFF) / 255.0
+                            blue:(value & 0xFF) / 255.0 alpha:1.0];
+}
+static NSString *UrstaThemeHexFromColor(UIColor *color) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![color getRed:&r green:&g blue:&b alpha:&a]) return nil;
+    return [NSString stringWithFormat:@"#%02X%02X%02X",
+            (unsigned)(r * 255), (unsigned)(g * 255), (unsigned)(b * 255)];
+}
+static UIColor *UrstaThemeScaledColor(UIColor *color, CGFloat factor) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    [color getRed:&r green:&g blue:&b alpha:&a];
+    return [UIColor colorWithRed:MIN(1.0, r * factor) green:MIN(1.0, g * factor)
+                            blue:MIN(1.0, b * factor) alpha:1.0];
+}
+// Which main surface a view belongs to, by nearest view-controller class
+// name (IG classes are name-checked elsewhere in this file the same way).
+static NSString *UrstaThemeSurfaceForView(UIView *view) {
+    UIViewController *vc = [SPKUtils nearestViewControllerForView:view];
+    // Walk up container controllers: the tab/nav container's class says
+    // nothing, the child screen's does.
+    for (UIViewController *c = vc; c; c = c.parentViewController) {
+        NSString *name = NSStringFromClass([c class]);
+        if ([name containsString:@"Direct"] || [name containsString:@"Thread"] ||
+            [name containsString:@"Inbox"]) return @"messages";
+        if ([name containsString:@"Clips"] || [name containsString:@"Reels"]) return @"reels";
+        if ([name containsString:@"Explore"] || [name containsString:@"Search"]) return @"explore";
+        if ([name containsString:@"Profile"]) return @"profile";
+        if ([name containsString:@"Feed"] || [name containsString:@"MainFeed"] ||
+            [name containsString:@"Home"]) return @"feed";
+    }
+    return nil;
+}
+static NSArray<UIColor *> *UrstaThemeGradientColorsForView(UIView *view) {
     const UrstaThemePreset *preset = UrstaThemeCurrentPreset();
-    layer.colors = @[
-        (__bridge id)[UIColor colorWithRed:preset->topRed green:preset->topGreen blue:preset->topBlue alpha:1.0].CGColor,
-        (__bridge id)[UIColor colorWithRed:preset->midRed green:preset->midGreen blue:preset->midBlue alpha:1.0].CGColor,
-        (__bridge id)[UIColor colorWithRed:preset->bottomRed green:preset->bottomGreen blue:preset->bottomBlue alpha:1.0].CGColor,
+    // Per-surface color wins over everything on that surface.
+    NSString *surface = view ? UrstaThemeSurfaceForView(view) : nil;
+    if (surface) {
+        UIColor *base = UrstaThemeColorFromHex(
+            [SPKUtils getStringPref:[@"ursta_theme_surface_" stringByAppendingString:surface]]);
+        if (base) {
+            return @[UrstaThemeScaledColor(base, 0.35), UrstaThemeScaledColor(base, 0.65),
+                     UrstaThemeScaledColor(base, 1.0)];
+        }
+    }
+    if (strcmp(preset->identifier, "custom") == 0) {
+        UIColor *top = UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_top"]);
+        UIColor *mid = UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_mid"]);
+        UIColor *bottom = UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_bottom"]);
+        if (top || mid || bottom) {
+            UIColor *fallbackMid = mid ?: top ?: bottom;
+            return @[top ?: UrstaThemeScaledColor(fallbackMid, 0.5), fallbackMid,
+                     bottom ?: UrstaThemeScaledColor(fallbackMid, 1.4)];
+        }
+    }
+    return @[
+        [UIColor colorWithRed:preset->topRed green:preset->topGreen blue:preset->topBlue alpha:1.0],
+        [UIColor colorWithRed:preset->midRed green:preset->midGreen blue:preset->midBlue alpha:1.0],
+        [UIColor colorWithRed:preset->bottomRed green:preset->bottomGreen blue:preset->bottomBlue alpha:1.0],
     ];
+}
+static void UrstaThemeRefreshGradientColors(CAGradientLayer *layer) {
+    NSMutableArray *colors = [NSMutableArray array];
+    for (UIColor *color in UrstaThemeGradientColorsForView(nil)) {
+        [colors addObject:(__bridge id)color.CGColor];
+    }
+    layer.colors = colors;
 }
 
 @interface UrstaThemeGradientContainerView : UIView
@@ -442,7 +516,11 @@ static UIImage *UrstaThemeBackgroundImage(void) {
 }
 
 - (void)refreshBackground {
-    UrstaThemeRefreshGradientColors(self.gradientLayer);
+    NSMutableArray *colors = [NSMutableArray array];
+    for (UIColor *color in UrstaThemeGradientColorsForView(self.superview ?: self)) {
+        [colors addObject:(__bridge id)color.CGColor];
+    }
+    self.gradientLayer.colors = colors;
     UIImage *image = UrstaThemeBackgroundImage();
     self.imageView.image = image;
     self.imageView.hidden = !image;
@@ -742,6 +820,71 @@ static void UrstaThemeRemovePaint(UIView *view){
     [state removeObjectForKey:kUrstaThemePaintOriginal];
     [state removeObjectForKey:kUrstaThemePaintApplied];
 }
+static BOOL UrstaThemeViewIsExcludedSurface(UIView *view);
+// MARK: - Backdrop transparency
+//
+// The gradient/wallpaper sits behind content, but Instagram paints its
+// surfaces opaque black (feed/profile/explore/reels) -- only chat and the
+// tab area let it show. While the theme background is on, large
+// full-width views whose background is a neutral backdrop color
+// (near-black in dark mode, near-white in light) are made transparent so
+// the theme shows through. Media, buttons/controls, labels, bars and our
+// own/system surfaces are never touched; originals are recorded and
+// restored exactly (same PaintView contract as cells).
+
+static BOOL UrstaThemeColorIsNeutralBackdrop(UIColor *color, UITraitCollection *traits) {
+    if (!color) return NO;
+    UIColor *resolved = traits ? [color resolvedColorWithTraitCollection:traits] : color;
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![resolved getRed:&r green:&g blue:&b alpha:&a]) return NO;
+    if (a < 0.9) return NO;
+    CGFloat hi = MAX(r, MAX(g, b)), lo = MIN(r, MIN(g, b));
+    if (hi - lo > 0.06) return NO; // saturated: a real color, keep it
+    return hi < 0.10 || lo > 0.90; // near-black or near-white
+}
+
+static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
+    UIWindow *window = view.window;
+    if (!window || window.windowLevel != UIWindowLevelNormal || view == window) return NO;
+    if ([view isKindOfClass:[UrstaThemeGradientContainerView class]]) return NO;
+    if ([view isKindOfClass:[UIControl class]] ||
+        [view isKindOfClass:[UIImageView class]] ||
+        [view isKindOfClass:[UILabel class]] ||
+        [view isKindOfClass:[UINavigationBar class]] ||
+        [view isKindOfClass:[UITabBar class]] ||
+        [view isKindOfClass:[UIToolbar class]]) return NO;
+    NSString *className = NSStringFromClass([view class]);
+    if ([className hasPrefix:@"SPK"]) return NO;
+    // Full-width surfaces only: screen roots, hosting views, scroll
+    // surfaces, feed-cell background stacks, headers. Small cards,
+    // badges and grid cells keep their background.
+    CGFloat windowWidth = window.bounds.size.width;
+    if (windowWidth <= 0 || view.bounds.size.width < windowWidth * 0.85) return NO;
+    if (view.bounds.size.height < 40.0) return NO;
+    return YES;
+}
+
+// Full candidate check incl. excluded surfaces and modal sheets (a sheet's
+// white/black backdrop clearing would leave its text on the gradient).
+static BOOL UrstaThemeShouldClearBackdrop(UIView *view) {
+    if (!UrstaThemeViewIsBackdropCandidate(view)) return NO;
+    if (!UrstaThemeColorIsNeutralBackdrop(view.backgroundColor, view.traitCollection)) return NO;
+    if (UrstaThemeViewIsExcludedSurface(view)) return NO;
+    UIViewController *nearest = [SPKUtils nearestViewControllerForView:view];
+    if (nearest.presentingViewController && !nearest.parentViewController &&
+        nearest.modalPresentationStyle != UIModalPresentationNone &&
+        nearest != view.window.rootViewController) {
+        // Presented sheet/popover root branch: leave its backdrop alone.
+        // (Our settings are SPK-excluded above; IG sheets land here.)
+        BOOL isRootBranch = NO;
+        for (UIView *a = view; a; a = a.superview) {
+            if (a == view.window.rootViewController.view) { isRootBranch = YES; break; }
+        }
+        if (!isRootBranch) return NO;
+    }
+    return YES;
+}
+
 static BOOL UrstaThemeCachedPaintOn;
 static void UrstaThemeRestoreView(UIView *view) {
     UrstaThemeRemovePaint(view);
@@ -1037,7 +1180,16 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
                     ? ((UITableViewCell *)view).contentView
                     : ((UICollectionViewCell *)view).contentView;
                 if (cv) UrstaThemePaintView(cv, [UIColor clearColor]);
-            } else if (UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied]) {
+            } else if ((gradientOn || chatOn) && UrstaThemeShouldClearBackdrop(view)) {
+                // Opaque IG surface (feed/profile/explore/reels roots,
+                // hosting views, cell background stacks): transparent so
+                // the gradient/wallpaper behind shows through.
+                UrstaThemePaintView(view, [UIColor clearColor]);
+            } else if (UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied] &&
+                       ![view.backgroundColor isEqual:[UIColor clearColor]]) {
+                UrstaThemeRemovePaint(view);
+            } else if (!(gradientOn || chatOn) &&
+                       UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied]) {
                 UrstaThemeRemovePaint(view);
             }
         [stack addObjectsFromArray:view.subviews];
@@ -1119,13 +1271,31 @@ static void UrstaThemeDidMoveToWindow(UIView *view, SEL _cmd) {
     if (!window || window.windowLevel != UIWindowLevelNormal) {
         return;
     }
-    if (([view isKindOfClass:[UITableViewCell class]] || [view isKindOfClass:[UICollectionViewCell class]]) && UrstaThemeCachedPaintOn && !UrstaThemeViewIsExcludedSurface(view)) {
-        UrstaThemePaintView(view, [UIColor clearColor]);
-        UIView *cv = [view isKindOfClass:[UITableViewCell class]]
-            ? ((UITableViewCell *)view).contentView
-            : ((UICollectionViewCell *)view).contentView;
-        if (cv) UrstaThemePaintView(cv, [UIColor clearColor]);
-        return;
+    if (UrstaThemeCachedPaintOn && !UrstaThemeViewIsExcludedSurface(view)) {
+        if ([view isKindOfClass:[UITableViewCell class]] || [view isKindOfClass:[UICollectionViewCell class]]) {
+            UrstaThemePaintView(view, [UIColor clearColor]);
+            UIView *cv = [view isKindOfClass:[UITableViewCell class]]
+                ? ((UITableViewCell *)view).contentView
+                : ((UICollectionViewCell *)view).contentView;
+            if (cv) UrstaThemePaintView(cv, [UIColor clearColor]);
+            // The cell's own full-width background stack (feed posts):
+            // clear neutral backdrops inside the cell so the theme
+            // shows between/around content while scrolling, without
+            // scheduling a full walk per reused cell.
+            NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithArray:view.subviews];
+            while (stack.count > 0) {
+                UIView *sub = stack.lastObject;
+                [stack removeLastObject];
+                if (UrstaThemeShouldClearBackdrop(sub)) {
+                    UrstaThemePaintView(sub, [UIColor clearColor]);
+                }
+                [stack addObjectsFromArray:sub.subviews];
+            }
+            return;
+        }
+        if (UrstaThemeShouldClearBackdrop(view)) {
+            UrstaThemePaintView(view, [UIColor clearColor]);
+        }
     }
     if (![view isKindOfClass:[UITableView class]] &&
         ![view isKindOfClass:[UICollectionView class]] &&
@@ -1182,7 +1352,28 @@ static void UrstaThemeViewWillAppear(UIViewController *vc, SEL _cmd, BOOL animat
     if(UrstaThemeOriginalViewWillAppear) UrstaThemeOriginalViewWillAppear(vc,_cmd,animated);
     if(UrstaThemeEnabledCached) UrstaThemeScheduleReapply();
 }
+typedef void (*UrstaThemeSetBgIMP)(id, SEL, UIColor *);
+static UrstaThemeSetBgIMP UrstaThemeOriginalSetBackgroundColor;
+static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color) {
+    // Hot path: cheap gates first, original always called.
+    if (UrstaThemeCachedPaintOn && color &&
+        ![color isEqual:[UIColor clearColor]] &&
+        UrstaThemeViewIsBackdropCandidate(view) &&
+        UrstaThemeColorIsNeutralBackdrop(color, view.traitCollection) &&
+        !UrstaThemeViewIsExcludedSurface(view)) {
+        NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
+        state[kUrstaThemePaintOriginal] = color;
+        state[kUrstaThemePaintApplied] = [UIColor clearColor];
+        UrstaThemeOriginalSetBackgroundColor(view, _cmd, [UIColor clearColor]);
+        return;
+    }
+    UrstaThemeOriginalSetBackgroundColor(view, _cmd, color);
+}
+
 static void UrstaThemeInstallNavigationHooks(void) {
+    UrstaThemeSwizzle([UIView class], @selector(setBackgroundColor:),
+                      (IMP)UrstaThemeSetBackgroundColor,
+                      (IMP *)&UrstaThemeOriginalSetBackgroundColor);
     UrstaThemeSwizzle([UIViewController class], @selector(viewWillAppear:),
                       (IMP)UrstaThemeViewWillAppear,(IMP *)&UrstaThemeOriginalViewWillAppear);
     UrstaThemeSwizzle([UIView class], @selector(didMoveToWindow),
@@ -1325,7 +1516,25 @@ void SPKInstallUrstaThemeHooksIfEnabled(void) {
     PHPickerResult *result = results.firstObject;
     if (!result) return;
     [result.itemProvider loadObjectOfClass:[UIImage class] completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
-        if (![object isKindOfClass:[UIImage class]]) return;
+        if (![object isKindOfClass:[UIImage class]]) {
+            SPKLog(@"UrstaTheme", @"Wallpaper loadObject failed: %@", error);
+            [result.itemProvider loadDataRepresentationForTypeIdentifier:@"public.image"
+                                                      completionHandler:^(NSData *data, NSError *dataError) {
+                UIImage *fallback = data ? [UIImage imageWithData:data] : nil;
+                SPKLog(@"UrstaTheme", @"Wallpaper fallback data=%lu image=%d err=%@",
+                       (unsigned long)data.length, fallback != nil, dataError);
+                if (!fallback) return;
+                NSData *jpeg = UIImageJPEGRepresentation(fallback, 0.85);
+                if (!jpeg || ![jpeg writeToFile:UrstaThemeBackgroundImagePath() atomically:YES]) return;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
+                    SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
+                    [[NSUserDefaults standardUserDefaults] synchronize];
+                    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+                });
+            }];
+            return;
+        }
         UIImage *image = (UIImage *)object;
         CGFloat maxDim = 1600.0;
         CGFloat scale = MIN(1.0, maxDim / MAX(image.size.width, image.size.height));
@@ -1366,6 +1575,84 @@ void UrstaThemePickBackgroundImage(void) {
     while (top.presentedViewController) top = top.presentedViewController;
     [top presentViewController:picker animated:YES completion:nil];
 }
+UIImage *UrstaThemeBackgroundImageThumbnail(void) {
+    UIImage *image = UrstaThemeBackgroundImage();
+    if (!image) return nil;
+    CGSize size = CGSizeMake(44.0, 30.0);
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+    return [[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGRect rect = CGRectMake(0.5, 0.5, size.width - 1.0, size.height - 1.0);
+        [[UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:7.0] addClip];
+        CGFloat scale = MAX(size.width / image.size.width, size.height / image.size.height);
+        CGSize draw = CGSizeMake(image.size.width * scale, image.size.height * scale);
+        [image drawInRect:CGRectMake((size.width - draw.width) / 2.0,
+                                     (size.height - draw.height) / 2.0, draw.width, draw.height)];
+        (void)context;
+    }] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
+// MARK: - Custom color designer (UIColorPicker)
+
+@interface UrstaThemeColorPickerDelegate : NSObject <UIColorPickerViewControllerDelegate>
+@property (nonatomic, copy) NSString *prefKey;
+@property (nonatomic) BOOL selectsCustomPreset;
+@end
+@implementation UrstaThemeColorPickerDelegate
+- (void)colorPickerViewControllerDidSelectColor:(UIColorPickerViewController *)viewController {
+    NSString *hex = UrstaThemeHexFromColor(viewController.selectedColor);
+    if (!hex || !self.prefKey) return;
+    SPKPreferenceSetObject(hex, self.prefKey);
+    if (self.selectsCustomPreset) {
+        SPKPreferenceSetObject(@"custom", kUrstaThemePresetKey);
+    }
+    SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
+    SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+}
+@end
+
+static UIViewController *UrstaThemeTopViewController(void) {
+    UIViewController *top = nil;
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]])
+            for (UIWindow *w in ((UIWindowScene *)scene).windows)
+                if (w.isKeyWindow) top = w.rootViewController;
+    }
+    while (top.presentedViewController) top = top.presentedViewController;
+    return top;
+}
+
+void UrstaThemePickColorForKey(NSString *prefKey, BOOL selectsCustomPreset) {
+    UIColorPickerViewController *picker = [[UIColorPickerViewController alloc] init];
+    picker.supportsAlpha = NO;
+    UIColor *current = UrstaThemeColorFromHex([SPKUtils getStringPref:prefKey]);
+    if (current) picker.selectedColor = current;
+    static UrstaThemeColorPickerDelegate *delegate;
+    delegate = [UrstaThemeColorPickerDelegate new];
+    delegate.prefKey = prefKey;
+    delegate.selectsCustomPreset = selectsCustomPreset;
+    picker.delegate = delegate;
+    [UrstaThemeTopViewController() presentViewController:picker animated:YES completion:nil];
+}
+
+BOOL UrstaThemeHasColorForKey(NSString *prefKey) {
+    return UrstaThemeColorFromHex([SPKUtils getStringPref:prefKey]) != nil;
+}
+
+void UrstaThemeResetCustomColors(void) {
+    for (NSString *key in @[@"ursta_theme_custom_top", @"ursta_theme_custom_mid",
+                            @"ursta_theme_custom_bottom", @"ursta_theme_surface_feed",
+                            @"ursta_theme_surface_profile", @"ursta_theme_surface_explore",
+                            @"ursta_theme_surface_reels", @"ursta_theme_surface_messages"]) {
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:SPKEffectivePreferenceKey(key)];
+    }
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+}
+
 void UrstaThemeRemoveBackgroundImage(void) {
     [[NSFileManager defaultManager] removeItemAtPath:UrstaThemeBackgroundImagePath() error:nil];
     [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];

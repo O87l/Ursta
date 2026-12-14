@@ -33,6 +33,13 @@ FOUNDATION_EXPORT NSNotificationName const UrstaThemeDidChangeNotification;
 BOOL UrstaThemeHasBackgroundImage(void);
 void UrstaThemePickBackgroundImage(void);
 void UrstaThemeRemoveBackgroundImage(void);
+/// 44x30 preview thumbnail of the picked wallpaper, or nil if none.
+UIImage *_Nullable UrstaThemeBackgroundImageThumbnail(void);
+/// Custom designer: UIColorPicker writing #RRGGBB to prefKey
+/// (ursta_theme_custom_top/mid/bottom or ursta_theme_surface_<name>).
+void UrstaThemePickColorForKey(NSString *prefKey, BOOL selectsCustomPreset);
+BOOL UrstaThemeHasColorForKey(NSString *prefKey);
+void UrstaThemeResetCustomColors(void);
 
 /// Preset picker menu for the settings UI. Commands carry the same
 /// defaultsKey/value property-list shape the other topic menus use, so the

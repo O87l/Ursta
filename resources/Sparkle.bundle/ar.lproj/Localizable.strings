@@ -2334,3 +2334,16 @@
 "URSTA_THEME_PRESET_GOLD" = "الأسود والذهبي";
 "URSTA_THEME_PRESETS_HEADER" = "الثيمات المتدرجة";
 "URSTA_THEME_BG_HEADER" = "الخلفية";
+"URSTA_THEME_PRESET_CUSTOM" = "مخصص";
+"URSTA_THEME_BG_PREVIEW_TITLE" = "معاينة الخلفية";
+"URSTA_THEME_CUSTOM_HEADER" = "مصمم الثيم";
+"URSTA_THEME_CUSTOM_TOP" = "لون التدرّج العلوي";
+"URSTA_THEME_CUSTOM_MID" = "لون التدرّج الأوسط";
+"URSTA_THEME_CUSTOM_BOTTOM" = "لون التدرّج السفلي";
+"URSTA_THEME_CUSTOM_RESET" = "إعادة تعيين الألوان المخصصة وألوان الصفحات";
+"URSTA_THEME_SURFACES_HEADER" = "ألوان كل صفحة";
+"URSTA_THEME_SURFACE_FEED" = "لون الرئيسية";
+"URSTA_THEME_SURFACE_PROFILE" = "لون البروفايل";
+"URSTA_THEME_SURFACE_EXPLORE" = "لون الاستكشاف";
+"URSTA_THEME_SURFACE_REELS" = "لون الريلز";
+"URSTA_THEME_SURFACE_MESSAGES" = "لون الرسائل";

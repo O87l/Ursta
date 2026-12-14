@@ -2334,3 +2334,16 @@
 "URSTA_THEME_PRESET_GOLD" = "Black & Gold";
 "URSTA_THEME_PRESETS_HEADER" = "Gradient Themes";
 "URSTA_THEME_BG_HEADER" = "Background";
+"URSTA_THEME_PRESET_CUSTOM" = "Custom";
+"URSTA_THEME_BG_PREVIEW_TITLE" = "Wallpaper Preview";
+"URSTA_THEME_CUSTOM_HEADER" = "Custom Designer";
+"URSTA_THEME_CUSTOM_TOP" = "Gradient Top Color";
+"URSTA_THEME_CUSTOM_MID" = "Gradient Middle Color";
+"URSTA_THEME_CUSTOM_BOTTOM" = "Gradient Bottom Color";
+"URSTA_THEME_CUSTOM_RESET" = "Reset Custom & Page Colors";
+"URSTA_THEME_SURFACES_HEADER" = "Per-Page Colors";
+"URSTA_THEME_SURFACE_FEED" = "Feed Color";
+"URSTA_THEME_SURFACE_PROFILE" = "Profile Color";
+"URSTA_THEME_SURFACE_EXPLORE" = "Explore Color";
+"URSTA_THEME_SURFACE_REELS" = "Reels Color";
+"URSTA_THEME_SURFACE_MESSAGES" = "Messages Color";

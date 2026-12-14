@@ -58,6 +58,22 @@
                                                        icon:SPKSettingsSystemIcon(@"photo", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                      action:^{ UrstaThemePickBackgroundImage(); }];
     wallpaper.helpText = SPKL(@"URSTA_THEME_BG_IMAGE_HELP");
+    // Live preview: the row icon becomes the picked wallpaper thumbnail
+    // (iconProvider re-evaluates on every table reload, incl. the
+    // viewWillAppear reload after the picker dismisses).
+    wallpaper.iconProvider = ^UIImage * {
+        return UrstaThemeBackgroundImageThumbnail()
+            ?: SPKSettingsSystemIcon(@"photo", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
+    };
+    wallpaper.accessoryTextProvider = ^NSString * {
+        return UrstaThemeHasBackgroundImage() ? @"✓" : @"";
+    };
+
+    SPKSetting *preview = [SPKSetting staticCellWithTitle:SPKL(@"URSTA_THEME_BG_PREVIEW_TITLE")
+                                                 subtitle:SPKL(@"URSTA_THEME_BG_IMAGE_SET")
+                                                     icon:nil];
+    preview.iconProvider = ^UIImage * { return UrstaThemeBackgroundImageThumbnail(); };
+    preview.hiddenProvider = ^BOOL { return !UrstaThemeHasBackgroundImage(); };
 
     SPKSetting *dim = [SPKSetting stepperCellWithTitle:SPKL(@"URSTA_THEME_BG_DIM_TITLE")
                                               subtitle:@""
@@ -73,10 +89,56 @@
                                                     icon:SPKSettingsSystemIcon(@"trash", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                   action:^{ UrstaThemeRemoveBackgroundImage(); }];
 
+    // Custom designer: three gradient stops via UIColorPicker.
+    NSMutableArray *customRows = [NSMutableArray array];
+    for (NSArray *stop in @[
+             @[ @"URSTA_THEME_CUSTOM_TOP", @"ursta_theme_custom_top" ],
+             @[ @"URSTA_THEME_CUSTOM_MID", @"ursta_theme_custom_mid" ],
+             @[ @"URSTA_THEME_CUSTOM_BOTTOM", @"ursta_theme_custom_bottom" ],
+         ]) {
+        NSString *key = stop[1];
+        SPKSetting *row = [SPKSetting buttonCellWithTitle:SPKL(stop[0])
+                                                 subtitle:@""
+                                                     icon:SPKSettingsSystemIcon(@"eyedropper", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                   action:^{ UrstaThemePickColorForKey(key, YES); }];
+        row.accessoryTextProvider = ^NSString * {
+            return UrstaThemeHasColorForKey(key) ? @"✓" : @"";
+        };
+        [customRows addObject:row];
+    }
+
+    // Per-page colors: feed/profile/explore/reels/messages.
+    NSMutableArray *surfaceRows = [NSMutableArray array];
+    for (NSArray *surface in @[
+             @[ @"URSTA_THEME_SURFACE_FEED", @"ursta_theme_surface_feed" ],
+             @[ @"URSTA_THEME_SURFACE_PROFILE", @"ursta_theme_surface_profile" ],
+             @[ @"URSTA_THEME_SURFACE_EXPLORE", @"ursta_theme_surface_explore" ],
+             @[ @"URSTA_THEME_SURFACE_REELS", @"ursta_theme_surface_reels" ],
+             @[ @"URSTA_THEME_SURFACE_MESSAGES", @"ursta_theme_surface_messages" ],
+         ]) {
+        NSString *key = surface[1];
+        SPKSetting *row = [SPKSetting buttonCellWithTitle:SPKL(surface[0])
+                                                 subtitle:@""
+                                                     icon:SPKSettingsSystemIcon(@"paintbrush.pointed", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                   action:^{ UrstaThemePickColorForKey(key, NO); }];
+        row.accessoryTextProvider = ^NSString * {
+            return UrstaThemeHasColorForKey(key) ? @"✓" : @"";
+        };
+        [surfaceRows addObject:row];
+    }
+
+    SPKSetting *resetColors = [SPKSetting buttonCellWithTitle:SPKL(@"URSTA_THEME_CUSTOM_RESET")
+                                                     subtitle:@""
+                                                         icon:SPKSettingsSystemIcon(@"arrow.counterclockwise", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                       action:^{ UrstaThemeResetCustomColors(); }];
+
     NSArray *sections = @[
         SPKTopicSection(SPKL(@"URSTA_THEME_HEADER"), @[ master ], nil),
         SPKTopicSection(SPKL(@"URSTA_THEME_PRESETS_HEADER"), presetRows, nil),
-        SPKTopicSection(SPKL(@"URSTA_THEME_BG_HEADER"), @[ gradient, chat, wallpaper, dim, remove ], nil),
+        SPKTopicSection(SPKL(@"URSTA_THEME_BG_HEADER"), @[ gradient, chat, preview, wallpaper, dim, remove ], nil),
+        SPKTopicSection(SPKL(@"URSTA_THEME_CUSTOM_HEADER"), customRows, nil),
+        SPKTopicSection(SPKL(@"URSTA_THEME_SURFACES_HEADER"), surfaceRows, nil),
+        SPKTopicSection(SPKL(@"URSTA_THEME_CUSTOM_HEADER"), @[ resetColors ], nil),
     ];
 
     SPKSetting *root = SPKTopicNavigationSetting(SPKL(@"URSTA_THEME_HEADER"), @"interface", 24.0, sections);
