@@ -60,6 +60,12 @@ static const NSUInteger kUrstaThemePresetCount = sizeof(kUrstaThemePresets) / si
 
 static const UrstaThemePreset *UrstaThemeCurrentPreset(void) {
     NSString *identifier = [SPKUtils getStringPref:kUrstaThemePresetKey];
+    if ([SPKUtils getBoolPref:@"ursta_theme_daynight_auto"]) {
+        BOOL dark = UIScreen.mainScreen.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+        NSString *autoID = [SPKUtils getStringPref:dark ? @"ursta_theme_night_preset" : @"ursta_theme_day_preset"];
+        if (autoID.length)
+            identifier = autoID;
+    }
     for (NSUInteger i = 0; i < kUrstaThemePresetCount; i++) {
         if ([identifier isEqualToString:@(kUrstaThemePresets[i].identifier)]) {
             return &kUrstaThemePresets[i];
@@ -152,6 +158,10 @@ NSArray<NSDictionary *> *UrstaThemePresetInfos(void) {
             @"identifier" : @(preset->identifier),
             @"title" : SPKL(@(preset->titleKey)),
             @"swatch" : UrstaThemePresetSwatchImage(preset),
+            @"primary" : [UIColor colorWithRed:preset->primaryRed green:preset->primaryGreen blue:preset->primaryBlue alpha:1],
+            @"top" : [UIColor colorWithRed:preset->topRed green:preset->topGreen blue:preset->topBlue alpha:1],
+            @"mid" : [UIColor colorWithRed:preset->midRed green:preset->midGreen blue:preset->midBlue alpha:1],
+            @"bottom" : [UIColor colorWithRed:preset->bottomRed green:preset->bottomGreen blue:preset->bottomBlue alpha:1],
         }];
     }
     return infos;
@@ -1385,7 +1395,32 @@ static void UrstaThemeInstallNavigationHooks(void) {
                       (IMP *)&UrstaThemeOriginalTraitCollectionDidChange);
 }
 
+static void UrstaThemeApplyAppearanceAndKeyboard(void) {
+    NSString *appearance = [SPKUtils getStringPref:@"ursta_theme_appearance"];
+    UIUserInterfaceStyle style = UIUserInterfaceStyleUnspecified;
+    if ([appearance isEqualToString:@"light"])
+        style = UIUserInterfaceStyleLight;
+    else if ([appearance isEqualToString:@"dark"])
+        style = UIUserInterfaceStyleDark;
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]])
+            continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows)
+            window.overrideUserInterfaceStyle = style;
+    }
+    NSString *keyboard = [SPKUtils getStringPref:@"ursta_theme_keyboard"];
+    UIKeyboardAppearance kb = UIKeyboardAppearanceDefault;
+    if ([keyboard isEqualToString:@"dark"])
+        kb = UIKeyboardAppearanceDark;
+    else if ([keyboard isEqualToString:@"light"])
+        kb = UIKeyboardAppearanceLight;
+    [UITextField appearance].keyboardAppearance = kb;
+    [UITextView appearance].keyboardAppearance = kb;
+    [UISearchBar appearance].keyboardAppearance = kb;
+}
+
 static void UrstaThemeApplyOnMainQueueBody(void) {
+    UrstaThemeApplyAppearanceAndKeyboard();
     // getBoolPref already honors the master "disable all" overlay via the
     // registered default (NO); safe-startup mode is checked explicitly.
     if (![SPKUtils getBoolPref:kUrstaThemeEnabledKey] || SPKStabilityGuardIsSafeStartupMode()) {
