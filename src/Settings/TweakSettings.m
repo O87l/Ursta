@@ -18,6 +18,7 @@
 #import "Topics/SPKUrstaFakeLocationSettingsProvider.h"
 #import "Topics/SPKUrstaFeatureLabSettingsProvider.h"
 #import "Topics/SPKUrstaSecurityConfirmSettingsProviders.h"
+#import "Topics/SPKUrstaThemeSettingsProvider.h"
 
 @implementation SPKTweakSettings
 
@@ -28,6 +29,7 @@
             @"rows" : @[
                 [SPKGeneralSettingsProvider rootSetting],
                 [SPKInterfaceSettingsProvider rootSetting],
+                [SPKUrstaThemeSettingsProvider rootSetting],
                 [SPKFeedSettingsProvider rootSetting],
                 [SPKStoriesSettingsProvider rootSetting],
                 [SPKReelsSettingsProvider rootSetting],

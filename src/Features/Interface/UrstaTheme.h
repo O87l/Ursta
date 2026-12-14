@@ -39,6 +39,13 @@ void UrstaThemeRemoveBackgroundImage(void);
 /// settings view controller's menuChanged: persists the choice.
 UIMenu *UrstaThemePresetMenu(void);
 
+/// Dedicated theme page: preset infos (identifier/title/swatch image),
+/// the selected preset id, and selection (enables theme + background so
+/// the choice shows immediately).
+NSArray<NSDictionary *> *UrstaThemePresetInfos(void);
+NSString *UrstaThemeSelectedPresetID(void);
+void UrstaThemeSelectPreset(NSString *identifier);
+
 /// Re-reads the preferences and applies or reverts the theme on every window.
 /// Safe to call repeatedly and from any thread (work hops to the main queue).
 void UrstaThemeApply(void);

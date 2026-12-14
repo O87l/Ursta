@@ -268,7 +268,7 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"interface_hide_ui_on_capture" : @(NO),
         // Ursta accent theme: off by default; preset only matters once on.
         @"ursta_theme_enabled" : @(NO),
-        @"ursta_theme_preset" : @"sunset",
+        @"ursta_theme_preset" : @"purple",
         @"ursta_theme_gradient" : @(NO),
         @"ursta_theme_chat" : @(NO),
         @"ursta_theme_bg_dim" : @(45),

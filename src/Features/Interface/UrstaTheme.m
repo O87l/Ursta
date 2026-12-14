@@ -34,15 +34,25 @@ typedef struct {
     const char *titleKey;
     CGFloat primaryRed, primaryGreen, primaryBlue;
     CGFloat secondaryRed, secondaryGreen, secondaryBlue;
+    // Background gradient stops (top, middle, bottom), dark enough for
+    // white text. This is the ONLY background paint: it lives behind
+    // content (see container below), never on surfaces or cells.
+    CGFloat topRed, topGreen, topBlue;
+    CGFloat midRed, midGreen, midBlue;
+    CGFloat bottomRed, bottomGreen, bottomBlue;
 } UrstaThemePreset;
 
 static const UrstaThemePreset kUrstaThemePresets[] = {
-    {"sunset", "URSTA_THEME_PRESET_SUNSET", 0.882, 0.188, 0.424, 0.969, 0.467, 0.216},
-    {"ocean", "URSTA_THEME_PRESET_OCEAN", 0.000, 0.584, 0.965, 0.000, 0.776, 1.000},
-    {"violet", "URSTA_THEME_PRESET_VIOLET", 0.486, 0.227, 0.929, 0.925, 0.282, 0.600},
-    {"emerald", "URSTA_THEME_PRESET_EMERALD", 0.020, 0.588, 0.412, 0.204, 0.827, 0.600},
-    {"crimson", "URSTA_THEME_PRESET_CRIMSON", 0.882, 0.114, 0.282, 0.984, 0.443, 0.522},
-    {"amber", "URSTA_THEME_PRESET_AMBER", 0.851, 0.467, 0.024, 0.984, 0.749, 0.141},
+    {"purple", "URSTA_THEME_PRESET_PURPLE", 0.486, 0.227, 0.929, 0.753, 0.518, 0.988, 0.102, 0.02, 0.2, 0.18, 0.039, 0.353, 0.29, 0.078, 0.51},
+    {"violet", "URSTA_THEME_PRESET_VIOLET", 0.486, 0.227, 0.929, 0.925, 0.282, 0.6, 0.086, 0.039, 0.18, 0.165, 0.078, 0.329, 0.298, 0.114, 0.584},
+    {"ocean", "URSTA_THEME_PRESET_OCEAN", 0.0, 0.584, 0.965, 0.0, 0.776, 1.0, 0.008, 0.094, 0.18, 0.024, 0.227, 0.388, 0.039, 0.353, 0.541},
+    {"teal", "URSTA_THEME_PRESET_TEAL", 0.051, 0.58, 0.533, 0.176, 0.831, 0.749, 0.008, 0.125, 0.114, 0.024, 0.259, 0.235, 0.039, 0.42, 0.369},
+    {"emerald", "URSTA_THEME_PRESET_EMERALD", 0.02, 0.588, 0.412, 0.204, 0.827, 0.6, 0.008, 0.122, 0.078, 0.024, 0.251, 0.165, 0.039, 0.42, 0.271},
+    {"crimson", "URSTA_THEME_PRESET_CRIMSON", 0.882, 0.114, 0.282, 0.984, 0.443, 0.522, 0.169, 0.02, 0.063, 0.341, 0.039, 0.125, 0.541, 0.071, 0.188},
+    {"amber", "URSTA_THEME_PRESET_AMBER", 0.851, 0.467, 0.024, 0.984, 0.749, 0.141, 0.169, 0.09, 0.008, 0.341, 0.188, 0.024, 0.541, 0.302, 0.039},
+    {"sunset", "URSTA_THEME_PRESET_SUNSET", 0.882, 0.188, 0.424, 0.969, 0.467, 0.216, 0.169, 0.039, 0.102, 0.341, 0.078, 0.212, 0.541, 0.165, 0.071},
+    {"pink", "URSTA_THEME_PRESET_PINK", 0.925, 0.282, 0.6, 0.976, 0.659, 0.831, 0.18, 0.039, 0.118, 0.361, 0.078, 0.251, 0.541, 0.165, 0.388},
+    {"gold", "URSTA_THEME_PRESET_GOLD", 0.831, 0.686, 0.216, 0.961, 0.843, 0.431, 0.039, 0.039, 0.039, 0.11, 0.102, 0.071, 0.227, 0.196, 0.071},
 };
 static const NSUInteger kUrstaThemePresetCount = sizeof(kUrstaThemePresets) / sizeof(kUrstaThemePresets[0]);
 
@@ -103,6 +113,61 @@ UIMenu *UrstaThemePresetMenu(void) {
                                            }]];
     }
     return [UIMenu menuWithChildren:children];
+}
+
+// MARK: - Dedicated theme page API
+
+static UIImage *UrstaThemePresetSwatchImage(const UrstaThemePreset *preset) {
+    CGSize size = CGSizeMake(44.0, 30.0);
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+    return [[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGRect rect = CGRectMake(0.5, 0.5, size.width - 1.0, size.height - 1.0);
+        UIBezierPath *clip = [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:7.0];
+        [clip addClip];
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        NSArray *colors = @[
+            (__bridge id)[UIColor colorWithRed:preset->topRed green:preset->topGreen blue:preset->topBlue alpha:1.0].CGColor,
+            (__bridge id)[UIColor colorWithRed:preset->midRed green:preset->midGreen blue:preset->midBlue alpha:1.0].CGColor,
+            (__bridge id)[UIColor colorWithRed:preset->bottomRed green:preset->bottomGreen blue:preset->bottomBlue alpha:1.0].CGColor,
+        ];
+        CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
+        CGContextDrawLinearGradient(context.CGContext, gradient,
+                                    CGPointMake(0, 0), CGPointMake(size.width, size.height), 0);
+        CGGradientRelease(gradient);
+        CGColorSpaceRelease(space);
+        [UrstaThemePrimaryColor(preset) setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(size.width - 14.0, size.height - 14.0, 9.0, 9.0)] fill];
+    }] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
+NSArray<NSDictionary *> *UrstaThemePresetInfos(void) {
+    NSMutableArray *infos = [NSMutableArray arrayWithCapacity:kUrstaThemePresetCount];
+    for (NSUInteger i = 0; i < kUrstaThemePresetCount; i++) {
+        const UrstaThemePreset *preset = &kUrstaThemePresets[i];
+        [infos addObject:@{
+            @"identifier" : @(preset->identifier),
+            @"title" : SPKL(@(preset->titleKey)),
+            @"swatch" : UrstaThemePresetSwatchImage(preset),
+        }];
+    }
+    return infos;
+}
+
+NSString *UrstaThemeSelectedPresetID(void) {
+    return @(UrstaThemeCurrentPreset()->identifier);
+}
+
+void UrstaThemeSelectPreset(NSString *identifier) {
+    // Selecting a preset is an explicit "show me this theme": turn the
+    // master switch and the background on so the choice is visible at
+    // once instead of silently doing nothing (the old wallpaper bug).
+    SPKPreferenceSetObject(identifier, kUrstaThemePresetKey);
+    SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
+    SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
 }
 
 // MARK: - Apply / revert
@@ -291,31 +356,38 @@ static void UrstaThemeRemoveDarkOverride(UIView *view) {
 // on removal.
 
 static UIColor *UrstaThemeBarBackgroundColor(BOOL isTabBar) {
-    // Lighter than the gradient's top so the bars read as raised purple
-    // surfaces over it: tab bar #43126e, navigation/tool bars #2b0a4d.
-    return isTabBar ? [UIColor colorWithRed:0.263 green:0.071 blue:0.431 alpha:1.0]
-                    : [UIColor colorWithRed:0.169 green:0.039 blue:0.302 alpha:1.0];
+    // The preset's middle gradient stop (tab bar a touch lighter) so the
+    // bars read as raised surfaces over the background.
+    const UrstaThemePreset *preset = UrstaThemeCurrentPreset();
+    CGFloat lift = isTabBar ? 0.05 : 0.0;
+    return [UIColor colorWithRed:MIN(1.0, preset->midRed + lift)
+                           green:MIN(1.0, preset->midGreen + lift)
+                            blue:MIN(1.0, preset->midBlue + lift) alpha:1.0];
 }
 
-// Unselected tab items / secondary bar content on the purple bars.
+// Unselected tab items / secondary bar content on the themed bars.
 static UIColor *UrstaThemeBarSecondaryColor(void) {
-    return [UIColor colorWithRed:0.788 green:0.722 blue:0.961 alpha:1.0]; // #c9b8f5
+    return UrstaThemeSecondaryColor(UrstaThemeCurrentPreset());
 }
 
 static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
     CAGradientLayer *layer = [CAGradientLayer layer];
     layer.name = @"ursta.theme.gradient";
-    layer.colors = @[
-        (__bridge id)[UIColor colorWithRed:0.102 green:0.020 blue:0.200 alpha:1.0].CGColor, // #1a0533
-        (__bridge id)[UIColor colorWithRed:0.180 green:0.039 blue:0.353 alpha:1.0].CGColor, // #2e0a5a
-        (__bridge id)[UIColor colorWithRed:0.290 green:0.078 blue:0.510 alpha:1.0].CGColor, // #4a1482
-    ];
     layer.locations = @[ @0.0, @0.55, @1.0 ];
     layer.startPoint = CGPointMake(0.5, 0.0);
     layer.endPoint = CGPointMake(0.5, 1.0);
     layer.opaque = YES;
     layer.needsDisplayOnBoundsChange = YES;
     return layer;
+}
+
+static void UrstaThemeRefreshGradientColors(CAGradientLayer *layer) {
+    const UrstaThemePreset *preset = UrstaThemeCurrentPreset();
+    layer.colors = @[
+        (__bridge id)[UIColor colorWithRed:preset->topRed green:preset->topGreen blue:preset->topBlue alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:preset->midRed green:preset->midGreen blue:preset->midBlue alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:preset->bottomRed green:preset->bottomGreen blue:preset->bottomBlue alpha:1.0].CGColor,
+    ];
 }
 
 @interface UrstaThemeGradientContainerView : UIView
@@ -370,6 +442,7 @@ static UIImage *UrstaThemeBackgroundImage(void) {
 }
 
 - (void)refreshBackground {
+    UrstaThemeRefreshGradientColors(self.gradientLayer);
     UIImage *image = UrstaThemeBackgroundImage();
     self.imageView.image = image;
     self.imageView.hidden = !image;
@@ -1261,8 +1334,16 @@ void SPKInstallUrstaThemeHooksIfEnabled(void) {
             image = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *c){ [image drawInRect:CGRectMake(0,0,size.width,size.height)]; }];
         }
         NSData *data = UIImageJPEGRepresentation(image, 0.85);
-        [data writeToFile:UrstaThemeBackgroundImagePath() atomically:YES];
+        BOOL written = data && [data writeToFile:UrstaThemeBackgroundImagePath() atomically:YES];
+        SPKLog(@"UrstaTheme", @"Wallpaper pick written=%d bytes=%lu path=%@",
+               written, (unsigned long)data.length, UrstaThemeBackgroundImagePath());
+        if (!written) return;
         dispatch_async(dispatch_get_main_queue(), ^{
+            // A picked wallpaper must show immediately: enable the theme
+            // and its background instead of hiding behind two switches.
+            SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
+            SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
+            [[NSUserDefaults standardUserDefaults] synchronize];
             [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
         });
     }];
