@@ -56,7 +56,7 @@ static NSString *SPKFollowRequestUsernameFromView(UIView *view) {
     // Resolve the username before %orig: the row may be reused/removed once
     // Instagram processes the action.
     NSString *username = [UrstaFollowRequestsStore isTrackingEnabled]
-                             ? SPKFollowRequestUsernameFromView(self)
+                             ? SPKFollowRequestUsernameFromView((UIView *)self)
                              : nil;
     if ([SPKUtils getBoolPref:@"msgs_confirm_follow_request"]) {
         SPKLog(@"General", @"[Sparkle] Confirm follow request triggered");
@@ -75,7 +75,7 @@ static NSString *SPKFollowRequestUsernameFromView(UIView *view) {
 }
 - (void)_onIgnoreButtonTapped {
     NSString *username = [UrstaFollowRequestsStore isTrackingEnabled]
-                             ? SPKFollowRequestUsernameFromView(self)
+                             ? SPKFollowRequestUsernameFromView((UIView *)self)
                              : nil;
     if ([SPKUtils getBoolPref:@"msgs_confirm_follow_request"]) {
         SPKLog(@"General", @"[Sparkle] Confirm follow request triggered");
