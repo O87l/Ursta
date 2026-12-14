@@ -203,7 +203,7 @@ static void UrstaRestoreLastTabIfNeeded(IGTabBarController *controller) {
     %orig(identifier);
 
     if ([identifier isEqualToString:kUrstaAuraUpsellButtonIdentifier] && UrstaHidePlusUpsellsEnabled()) {
-        self.hidden = YES;
+        ((UIView *)self).hidden = YES;
         SPKLog(@"General", @"[Ursta] Hid Instagram Plus upsell button");
     }
 }
@@ -295,7 +295,7 @@ static void UrstaRestoreLastTabIfNeeded(IGTabBarController *controller) {
 - (void)didMoveToWindow {
     %orig;
     if (UrstaHideStoryCommentsEnabled()) {
-        self.hidden = YES;
+        ((UIView *)self).hidden = YES;
     }
 }
 
@@ -314,7 +314,7 @@ static void UrstaRestoreLastTabIfNeeded(IGTabBarController *controller) {
 - (void)didMoveToWindow {
     %orig;
     if (UrstaHideStoryCommentsEnabled()) {
-        self.hidden = YES;
+        ((UIView *)self).hidden = YES;
     }
 }
 
