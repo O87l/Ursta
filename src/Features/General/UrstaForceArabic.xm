@@ -20,6 +20,13 @@
 // Server-side content language (captions, recommendations) is unaffected.
 
 static NSString *const kUrstaForceArabicKey = @"ursta_general_force_arabic";
+// Instagram's own language override defaults (ig_force_language is the key
+// Instagram/RyukGram use to force the UI language; AppleLanguages is the
+// system per-app language list Foundation resolves localizations from).
+// The NSLocale/NSBundle hooks alone were not enough on device — Instagram
+// reads these defaults directly when it resolves its language at launch.
+static NSString *const kUrstaAppleLanguagesKey = @"AppleLanguages";
+static NSString *const kUrstaIGForceLanguageKey = @"ig_force_language";
 
 static inline BOOL UrstaForceArabicEnabled(void) {
     return [SPKUtils getBoolPref:kUrstaForceArabicKey];
@@ -76,9 +83,25 @@ static NSArray<NSString *> *UrstaArabicFirst(NSArray<NSString *> *languages) {
 
 %end
 
+static void UrstaApplyForceArabicDefaults(void) {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if (UrstaForceArabicEnabled()) {
+        [defaults setObject:@[ @"ar", @"en" ] forKey:kUrstaAppleLanguagesKey];
+        [defaults setObject:@"ar" forKey:kUrstaIGForceLanguageKey];
+    } else {
+        [defaults removeObjectForKey:kUrstaAppleLanguagesKey];
+        [defaults removeObjectForKey:kUrstaIGForceLanguageKey];
+    }
+    [defaults synchronize];
+}
+
 extern "C" void SPKInstallUrstaForceArabicHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
+        // Write the language defaults before anything else in this
+        // installer: it runs in the launch-critical phase, the earliest
+        // point available, before Instagram resolves its UI language.
+        UrstaApplyForceArabicDefaults();
         %init(UrstaForceArabicHooks);
     });
 }
