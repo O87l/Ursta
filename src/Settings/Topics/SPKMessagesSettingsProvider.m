@@ -248,7 +248,30 @@ static NSArray *SPKMessagesSettingsSections(void) {
         return SPKActivityNotificationsSettingsSections();
     };
 
+    // Ursta Ghost Mode: one master switch driving the existing ghost keys.
+    SPKSetting *ghostMode = [SPKSetting switchCellWithTitle:SPKL(@"GHOST_MODE_TITLE")
+                                                       icon:SPKSettingsIcon(@"eye")
+                                                defaultsKey:@"ursta_ghost_mode"];
+    ghostMode.helpText = SPKL(@"GHOST_MODE_HELP");
+    ghostMode.reloadsTableOnSwitchChange = YES;
+    ghostMode.action = ^{
+        BOOL on = [SPKUtils getBoolPref:@"ursta_ghost_mode"];
+        for (NSString *key in @[ @"msgs_disable_typing",
+                                 @"msgs_manual_seen",
+                                 @"msgs_manual_visual_seen",
+                                 @"stories_manual_seen",
+                                 @"msgs_disable_screenshot_detection",
+                                 @"msgs_hide_vanish_screenshot",
+                                 @"instants_allow_screenshot" ]) {
+            SPKPreferenceSetObject(@(on), key);
+        }
+    };
+
     return @[
+        SPKTopicSection(SPKL(@"GHOST_MODE_HEADER"), @[
+            ghostMode,
+        ],
+                        nil),
         // Two short explanations, each about one control: they read better as
         // footers under their own rows than behind a shared info button.
         SPKTopicSectionWithInfoSheet(SPKTopicSection(SPKL(@"FEED_ACTION_BUTTON_HEADER"), @[
