@@ -4,6 +4,8 @@
 #import "../../Features/Stories/StoryAudioToggle.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Shared/Stories/SPKStoryContext.h"
+#import "../../Shared/Stories/UrstaStoriesArchiveStore.h"
+#import "../../Shared/Stories/UrstaStoriesArchiveViewController.h"
 #import "../../Utils.h"
 #import "../SPKSettingsViewController.h"
 #import "../SPKTopicSettingsSupport.h"
@@ -117,6 +119,30 @@ static NSArray *SPKStoriesSettingsSections(void) {
         ],
                         nil),
         
+        SPKTopicSection(SPKL(@"URSTA_STORIES_ARCHIVE_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_STORIES_ARCHIVE_ENABLED_TITLE")
+                                           icon:SPKSettingsIcon(@"clock")
+                                    defaultsKey:@"ursta_stories_archive_enabled"],
+                               SPKL(@"URSTA_STORIES_ARCHIVE_ENABLED_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_STORIES_ARCHIVE_SAVE_VIEWERS_TITLE")
+                                           icon:SPKSettingsIcon(@"users")
+                                    defaultsKey:@"ursta_stories_archive_save_viewers"],
+                               SPKL(@"URSTA_STORIES_ARCHIVE_SAVE_VIEWERS_HELP")),
+            ({
+                SPKSetting *archive = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_STORIES_ARCHIVE_TITLE")
+                                                                 subtitle:@""
+                                                                     icon:SPKSettingsIcon(@"highlights")
+                                                           viewController:[[UrstaStoriesArchiveViewController alloc] init]];
+                archive.accessoryTextProvider = ^NSString * {
+                    return [NSString stringWithFormat:@"%lu",
+                                                      (unsigned long)[UrstaStoriesArchiveStore archivedStoryCount]];
+                };
+                archive.helpText = SPKL(@"URSTA_STORIES_ARCHIVE_BROWSE_HELP");
+                archive;
+            })
+        ],
+                        nil),
+
         SPKTopicSection(SPKL(@"STORIES_INSTAGRAM_PLUS_HEADER"), @[
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"STORIES_INSTAGRAM_PLUS_UNLOCK_STORY_PREVIEW_TITLE")
                                            icon:SPKSettingsIcon(@"story_preview")

@@ -26,7 +26,8 @@
 // nothing there.
 
 static inline BOOL SPKUnlockStoryPreviewEnabled(void) {
-    return [SPKUtils getBoolPref:@"stories_unlock_preview"];
+    return [SPKUtils getBoolPref:@"stories_unlock_preview"] ||
+           [SPKUtils getBoolPref:@"ursta_plus_unlock"];
 }
 
 %group SPKUnlockStoryPreviewHooks

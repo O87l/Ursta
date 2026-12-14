@@ -146,6 +146,10 @@ static NSArray<SPKSetting *> *SPKGeneralMediaPreviewRows(void) {
         ],
                         nil),
         SPKTopicSection(SPKL(@"URSTA_GEN_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_IG_SETTINGS_ENTRY_TITLE")
+                                                          icon:SPKSettingsIcon(@"settings")
+                                                   defaultsKey:@"ursta_general_ig_settings_entry"],
+                               SPKL(@"URSTA_GEN_IG_SETTINGS_ENTRY_HELP")),
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_MAX_QUALITY_PLAYBACK_TITLE")
                                                           icon:SPKSettingsIcon(@"play")
                                                    defaultsKey:@"ursta_general_max_quality_playback"],
@@ -158,6 +162,14 @@ static NSArray<SPKSetting *> *SPKGeneralMediaPreviewRows(void) {
                                                           icon:SPKSettingsIcon(@"ads")
                                                    defaultsKey:@"ursta_general_hide_plus_upsells"],
                                SPKL(@"URSTA_GEN_HIDE_PLUS_UPSELLS_HELP")),
+            // Master Plus switch: ORs into the story/message preview unlocks
+            // and upsell hiding, plus the benefit-flag hooks. Those preview
+            // hooks install once per launch, hence requiresRestart.
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_GEN_PLUS_UNLOCK_TITLE")
+                                                          icon:SPKSettingsIcon(@"aura")
+                                                   defaultsKey:@"ursta_plus_unlock"
+                                               requiresRestart:YES],
+                               SPKL(@"URSTA_GEN_PLUS_UNLOCK_HELP")),
         ],
                         nil),
         SPKTopicSection(SPKL(@"GENERAL_SHARING_HEADER"), @[

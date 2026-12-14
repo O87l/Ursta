@@ -4,6 +4,7 @@
 #include "../../../modules/SPKSideloadFix/fishhook/fishhook.h"
 #import "../../Settings/SPKPreferences.h"
 #import "../../Utils.h"
+#import "UrstaFeatureLab.h"
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wundeclared-selector"
@@ -14,6 +15,20 @@ typedef void (*SPK_SET_CGFLOAT_MSG)(id self, SEL _cmd, CGFloat value);
 
 static BOOL SPKIsLiquidGlassEnabled(void) {
     return [SPKUtils spk_isLiquidGlassEffectivelyEnabled];
+}
+
+// Feature Lab: each toggle forces its single already-referenced gate on
+// independently of the main Liquid Glass preference (see UrstaFeatureLab.h).
+static BOOL UrstaFeatureLabLiquidGlassNavEnabled(void) {
+    return [SPKUtils getBoolPref:kUrstaFeatureLabLiquidGlassNavKey];
+}
+
+static BOOL UrstaFeatureLabLiquidGlassHomeHeaderEnabled(void) {
+    return [SPKUtils getBoolPref:kUrstaFeatureLabLiquidGlassHomeHeaderKey];
+}
+
+static BOOL UrstaFeatureLabFloatingTabBarEnabled(void) {
+    return [SPKUtils getBoolPref:kUrstaFeatureLabFloatingTabBarKey];
 }
 
 // MARK: - Experiment-helper overrides (IG 433+)
@@ -58,7 +73,7 @@ static void SPKLiquidGlassCallOverrideBool(id target, SEL sel, BOOL value) {
 // observed on a server-enabled account (isEnabled=YES, everything else left at
 // its natural value).
 extern "C" void SPKApplyLiquidGlassExperimentOverridesIfEnabled(void) {
-    if (!SPKIsLiquidGlassEnabled())
+    if (!SPKIsLiquidGlassEnabled() && !UrstaFeatureLabLiquidGlassNavEnabled())
         return;
     id nav = SPKLiquidGlassSharedSingleton(SPKLiquidGlassNavHelperClass());
     if (!nav) {
@@ -85,12 +100,12 @@ static BOOL hook_swizzleToggle_isEnabled(id self, SEL _cmd) {
 
 static SPK_BOOL_MSG orig_navigationExperiment_isEnabled;
 static BOOL hook_navigationExperiment_isEnabled(id self, SEL _cmd) {
-    return SPKIsLiquidGlassEnabled() ? YES : (orig_navigationExperiment_isEnabled ? orig_navigationExperiment_isEnabled(self, _cmd) : NO);
+    return (SPKIsLiquidGlassEnabled() || UrstaFeatureLabLiquidGlassNavEnabled()) ? YES : (orig_navigationExperiment_isEnabled ? orig_navigationExperiment_isEnabled(self, _cmd) : NO);
 }
 
 static SPK_BOOL_MSG orig_navigationExperiment_isHomeFeedHeaderEnabled;
 static BOOL hook_navigationExperiment_isHomeFeedHeaderEnabled(id self, SEL _cmd) {
-    return SPKIsLiquidGlassEnabled() ? YES : (orig_navigationExperiment_isHomeFeedHeaderEnabled ? orig_navigationExperiment_isHomeFeedHeaderEnabled(self, _cmd) : NO);
+    return (SPKIsLiquidGlassEnabled() || UrstaFeatureLabLiquidGlassHomeHeaderEnabled()) ? YES : (orig_navigationExperiment_isHomeFeedHeaderEnabled ? orig_navigationExperiment_isHomeFeedHeaderEnabled(self, _cmd) : NO);
 }
 
 // MARK: - Native surface feature symbols
@@ -107,7 +122,11 @@ static NSInteger (*orig_IGTabBarStyleForLauncherSet)(NSInteger launcherSet);
         return SPKIsLiquidGlassEnabled() ? YES : (orig_##name ? orig_##name() : NO); \
     }
 
-SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGFloatingTabBarEnabled)
+// Feature Lab can force the floating tab bar gate on its own.
+static BOOL hook_IGFloatingTabBarEnabled(void) {
+    return (SPKIsLiquidGlassEnabled() || UrstaFeatureLabFloatingTabBarEnabled()) ? YES : (orig_IGFloatingTabBarEnabled ? orig_IGFloatingTabBarEnabled() : NO);
+}
+
 SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGTabBarDynamicSizingEnabled)
 SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGTabBarEnhancedDynamicSizingEnabled)
 SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGTabBarHomecomingWithFloatingTabEnabled)

@@ -3,6 +3,7 @@
 
 #import "../../Networking/SPKInstagramAPI.h"
 #import "../../Utils.h"
+#import "UrstaStoriesArchiveStore.h"
 
 // Safety cap so a malformed/looping cursor can never spin forever. 200 pages ×
 // ~50/page comfortably exceeds any real viewer list.
@@ -225,10 +226,14 @@ static const NSInteger kSPKViewersFriendshipBatch = 50;
     NSInteger total = MAX(self.totalCount, (NSInteger)viewers.count);
     self.completion = nil;
     self.progress = nil;
-    if (!completion)
-        return;
+    NSString *mediaID = self.mediaID;
     dispatch_async(dispatch_get_main_queue(), ^{
-        completion(viewers, total, error);
+        // Stories archive: every successful own-story viewer fetch is
+        // recorded (no-op unless the archive is enabled).
+        if (!error)
+            [UrstaStoriesArchiveStore recordViewers:viewers totalCount:total forMediaID:mediaID];
+        if (completion)
+            completion(viewers, total, error);
     });
 }
 

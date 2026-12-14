@@ -15,6 +15,9 @@
 #import "Topics/SPKReelsSettingsProvider.h"
 #import "Topics/SPKStoriesSettingsProvider.h"
 #import "Topics/SPKToolsSettingsProvider.h"
+#import "Topics/SPKUrstaFakeLocationSettingsProvider.h"
+#import "Topics/SPKUrstaFeatureLabSettingsProvider.h"
+#import "Topics/SPKUrstaSecurityConfirmSettingsProviders.h"
 
 @implementation SPKTweakSettings
 
@@ -30,7 +33,9 @@
                 [SPKReelsSettingsProvider rootSetting],
                 [SPKMessagesSettingsProvider rootSetting],
                 [SPKInstantsSettingsProvider rootSetting],
-                [SPKProfileSettingsProvider rootSetting]
+                [SPKProfileSettingsProvider rootSetting],
+                [SPKUrstaSecurityPrivacySettingsProvider rootSetting],
+                [SPKUrstaConfirmActionsSettingsProvider rootSetting]
             ]
         },
         @{
@@ -45,6 +50,8 @@
             @"header" : @"",
             @"rows" : @[
                 [SPKToolsSettingsProvider rootSetting],
+                [SPKUrstaFakeLocationSettingsProvider rootSetting],
+                [SPKUrstaFeatureLabSettingsProvider rootSetting],
                 [SPKDataSettingsProvider rootSetting]
             ]
         },

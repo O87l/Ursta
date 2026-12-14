@@ -9,7 +9,8 @@
 // nothing there.
 
 static inline BOOL SPKUnlockMessagePreviewEnabled(void) {
-    return [SPKUtils getBoolPref:@"msgs_unlock_preview"];
+    return [SPKUtils getBoolPref:@"msgs_unlock_preview"] ||
+           [SPKUtils getBoolPref:@"ursta_plus_unlock"];
 }
 
 %group SPKUnlockMessagePreviewHooks

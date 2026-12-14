@@ -43,6 +43,38 @@
                 preset.helpText = SPKL(@"URSTA_THEME_PRESET_HELP");
                 preset;
             }),
+            ({
+                // Full purple gradient background on the main surfaces
+                // (window/root/table/collection backgrounds). Gated on the
+                // master theme switch; turning it off restores the exact
+                // original backgrounds.
+                SPKSetting *gradient = [SPKSetting switchCellWithTitle:SPKL(@"URSTA_THEME_GRADIENT_TITLE")
+                                                                   icon:SPKSettingsSystemIcon(@"paintbrush.fill", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                            defaultsKey:kUrstaThemeGradientKey];
+                gradient.enabledProvider = ^BOOL {
+                    return [SPKUtils getBoolPref:kUrstaThemeEnabledKey];
+                };
+                gradient.helpText = SPKL(@"URSTA_THEME_GRADIENT_HELP");
+                gradient.action = ^{
+                    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+                };
+                gradient;
+            }),
+            ({
+                // Chat theme: the same purple gradient plus the accent tint
+                // inside DM threads only.
+                SPKSetting *chat = [SPKSetting switchCellWithTitle:SPKL(@"URSTA_THEME_CHAT_TITLE")
+                                                               icon:SPKSettingsSystemIcon(@"bubble.left.and.bubble.right.fill", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                        defaultsKey:kUrstaThemeChatKey];
+                chat.enabledProvider = ^BOOL {
+                    return [SPKUtils getBoolPref:kUrstaThemeEnabledKey];
+                };
+                chat.helpText = SPKL(@"URSTA_THEME_CHAT_HELP");
+                chat.action = ^{
+                    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+                };
+                chat;
+            }),
         ],
                         nil),
         SPKTopicSection(SPKL(@"INTERFACE_NOTIFICATIONS_HEADER"), @[

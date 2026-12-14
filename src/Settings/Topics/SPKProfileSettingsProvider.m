@@ -3,6 +3,7 @@
 
 #import "../../AssetUtils.h"
 #import "../../Features/Profile/FollowIndicator.h"
+#import "../../Features/Profile/UrstaFollowRequests.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Utils.h"
 #import "../SPKTopicSettingsSupport.h"
@@ -193,6 +194,26 @@ static UIMenu *SPKFollowIndicatorModeMenu(void) {
                                            icon:SPKSettingsIcon(@"threads")
                                     defaultsKey:@"profile_hide_threads_btn"],
                                SPKL(@"PROFILE_INDICATORS_HIDE_THREADS_BUTTON_HELP"))
+        ],
+                        nil),
+        SPKTopicSection(SPKL(@"URSTA_FOLLOW_REQUESTS_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_FOLLOW_REQUESTS_TRACK_TITLE")
+                                           icon:SPKSettingsIcon(@"user_request")
+                                    defaultsKey:@"ursta_follow_requests_track"
+                                requiresRestart:YES],
+                               SPKL(@"URSTA_FOLLOW_REQUESTS_TRACK_HELP")),
+            ({
+                SPKSetting *log = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_FOLLOW_REQUESTS_TITLE")
+                                                             subtitle:@""
+                                                                 icon:SPKSettingsIcon(@"logs")
+                                                       viewController:[[UrstaFollowRequestsViewController alloc] init]];
+                log.accessoryTextProvider = ^NSString * {
+                    return [NSString stringWithFormat:@"%lu",
+                                                      (unsigned long)[UrstaFollowRequestsStore entryCount]];
+                };
+                log.helpText = SPKL(@"URSTA_FOLLOW_REQUESTS_BROWSE_HELP");
+                log;
+            })
         ],
                         nil),
         SPKTopicSection(SPKL(@"FEED_CONFIRMATION_HEADER"), @[

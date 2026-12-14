@@ -36,6 +36,9 @@ static NSDictionary *SPKBootstrapDefaults(void) {
         // Device-global Sparkle language. "auto" follows Instagram, then iOS.
         @"interface_language" : @"auto",
         @"tools_settings_shortcut" : @(YES),
+        // Ursta button inside Instagram's own settings; bootstrap because
+        // the entry hook installs with the essential access hooks.
+        @"ursta_general_ig_settings_entry" : @(YES),
         @"tools_shortcut_haptics" : @(YES),
         @"gallery_quick_access_tab" : @"direct-inbox-tab",
         @"tools_open_settings_on_launch" : @(NO),
@@ -259,6 +262,8 @@ static NSDictionary *SPKFeatureDefaults(void) {
         // Ursta accent theme: off by default; preset only matters once on.
         @"ursta_theme_enabled" : @(NO),
         @"ursta_theme_preset" : @"sunset",
+        @"ursta_theme_gradient" : @(NO),
+        @"ursta_theme_chat" : @(NO),
         @"ursta_ghost_mode" : @(NO),
         @"ursta_filter_words_enabled" : @(NO),
         @"ursta_filter_words" : @[],
@@ -272,9 +277,21 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"ursta_general_max_quality_playback" : @(NO),
         @"ursta_general_reopen_last_tab" : @(NO),
         @"ursta_general_hide_plus_upsells" : @(NO),
+        @"ursta_plus_unlock" : @(NO),
         @"ursta_instants_full_quality" : @(NO),
         @"ursta_instants_text_overlay" : @(NO),
         @"ursta_reels_playback_speed" : @"1",
+        @"ursta_stories_archive_enabled" : @(NO),
+        @"ursta_stories_archive_save_viewers" : @(YES),
+        @"ursta_follow_requests_track" : @(NO),
+        // Fake location + Feature Lab: everything off by default.
+        @"ursta_fake_location_enabled" : @(NO),
+        @"ursta_fake_location_preset" : @"baghdad",
+        @"ursta_fake_location_latitude" : @"33.3152",
+        @"ursta_fake_location_longitude" : @"44.3661",
+        @"ursta_feature_lab_liquid_glass_nav" : @(NO),
+        @"ursta_feature_lab_liquid_glass_home_header" : @(NO),
+        @"ursta_feature_lab_floating_tab_bar" : @(NO),
         @"feed_disable_autoplay" : @(NO),
     } mutableCopy];
 

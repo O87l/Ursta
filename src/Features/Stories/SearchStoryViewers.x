@@ -1,6 +1,7 @@
 #import "SPKStrings.h"
 #import "../../AssetUtils.h"
 #import "../../Shared/Stories/SPKStoryViewersSearchViewController.h"
+#import "../../Shared/Stories/UrstaStoriesArchiveStore.h"
 #import "../../Shared/UI/SPKChrome.h"
 #import "../../Utils.h"
 #import <objc/runtime.h>
@@ -136,6 +137,24 @@ static NSString *SPKViewerMediaIDFromItem(id item) {
 %end
 
 %hook IGStoryViewersListViewController
+
+// Stories archive capture: opening your own story's viewer list refreshes
+// the archived viewer list for that story (throttled in the store, no-op
+// while the archive is disabled). Reuses the same `_item` media-id
+// resolution as the search button below.
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    if (![UrstaStoriesArchiveStore isEnabled])
+        return;
+    id item = nil;
+    @try {
+        item = [self valueForKey:@"item"];
+    } @catch (__unused NSException *e) {
+    }
+    NSString *mediaID = SPKViewerMediaIDFromItem(item);
+    if (mediaID.length > 0)
+        [UrstaStoriesArchiveStore refreshViewersForMediaID:mediaID force:NO completion:nil];
+}
 
 %new
 - (void)spk_openViewerSearch {

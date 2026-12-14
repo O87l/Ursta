@@ -1,6 +1,7 @@
 #import "UrstaTheme.h"
 
 #import <objc/runtime.h>
+#import <QuartzCore/QuartzCore.h>
 
 #import "SPKStrings.h"
 #import "../../App/SPKStabilityGuard.h"
@@ -9,6 +10,8 @@
 
 NSString *const kUrstaThemeEnabledKey = @"ursta_theme_enabled";
 NSString *const kUrstaThemePresetKey = @"ursta_theme_preset";
+NSString *const kUrstaThemeGradientKey = @"ursta_theme_gradient";
+NSString *const kUrstaThemeChatKey = @"ursta_theme_chat";
 NSNotificationName const UrstaThemeDidChangeNotification = @"UrstaThemeDidChangeNotification";
 
 // MARK: - Presets
@@ -16,9 +19,11 @@ NSNotificationName const UrstaThemeDidChangeNotification = @"UrstaThemeDidChange
 // Each preset is a primary/secondary pair. The primary becomes the accent
 // tint (window, tab bar selection, navigation/tool bars, tab-bar buttons);
 // the secondary is used for the tab bar's unselected items, giving the
-// two-tone feel of a gradient without painting backgrounds Instagram owns
-// (its tab bar and headers are custom views, not UITabBar/UINavigationBar,
-// so a gradient background would need guessed private view structure).
+// two-tone feel of a gradient. The optional purple gradient background
+// (below) paints only well-known UIKit surfaces -- window, root view, and
+// UITableView/UICollectionView backgrounds -- never guessed private
+// Instagram view structure, so opaque Instagram cells/headers still cover
+// it where Instagram paints its own background.
 
 typedef struct {
     const char *identifier;
@@ -110,6 +115,18 @@ static NSString *const kUrstaThemeOriginalTint = @"originalTint";
 static NSString *const kUrstaThemeAppliedTint = @"appliedTint";
 static NSString *const kUrstaThemeOriginalUnselectedTint = @"originalUnselectedTint";
 static NSString *const kUrstaThemeAppliedUnselectedTint = @"appliedUnselectedTint";
+static NSString *const kUrstaThemeOriginalBackground = @"originalBackground";
+static NSString *const kUrstaThemeGradientLayer = @"gradientLayer";
+static NSString *const kUrstaThemeOriginalBackgroundView = @"originalBackgroundView";
+static NSString *const kUrstaThemeAppliedBackgroundView = @"appliedBackgroundView";
+static NSString *const kUrstaThemeGradientScope = @"gradientScope";
+
+// Which option put a gradient on a view, so turning one option off removes
+// exactly its gradients and leaves the other's alone.
+enum {
+    UrstaThemeGradientScopeMain = 1 << 0,
+    UrstaThemeGradientScopeChat = 1 << 1,
+};
 
 // Weak: views Instagram discards drop out on their own.
 static NSHashTable<UIView *> *UrstaThemeTintedViews(void) {
@@ -145,7 +162,105 @@ static void UrstaThemeTintView(UIView *view, UIColor *primary, UIColor *secondar
     }
 }
 
+// MARK: - Purple gradient background
+//
+// A CAGradientLayer inserted behind everything the view already draws
+// (sublayer 0), or -- for UITableView/UICollectionView, whose layer scrolls
+// with the content -- inside a container installed as the view's
+// backgroundView, which UIKit keeps fixed behind the cells. The view's own
+// backgroundColor is cleared so the gradient shows through, and the exact
+// original backgroundColor/backgroundView are recorded and restored on
+// removal, but only if the view still shows what we applied (Instagram may
+// have repainted meanwhile; its newer value wins).
+
+static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
+    CAGradientLayer *layer = [CAGradientLayer layer];
+    layer.name = @"ursta.theme.gradient";
+    layer.colors = @[
+        (__bridge id)[UIColor colorWithRed:0.165 green:0.039 blue:0.369 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.486 green:0.227 blue:0.929 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.576 green:0.145 blue:0.757 alpha:1.0].CGColor,
+    ];
+    layer.locations = @[ @0.0, @0.55, @1.0 ];
+    layer.startPoint = CGPointMake(0.0, 0.0);
+    layer.endPoint = CGPointMake(1.0, 1.0);
+    layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    return layer;
+}
+
+static BOOL UrstaThemeIsScrollSurface(UIView *view) {
+    return [view isKindOfClass:[UITableView class]] || [view isKindOfClass:[UICollectionView class]];
+}
+
+static void UrstaThemeApplyGradient(UIView *view, NSUInteger scope) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
+    state[kUrstaThemeGradientScope] = @(scope);
+    if (!state[kUrstaThemeOriginalBackground]) {
+        state[kUrstaThemeOriginalBackground] = view.backgroundColor ?: (id)[NSNull null];
+    }
+    CAGradientLayer *layer = state[kUrstaThemeGradientLayer];
+    if (!layer) {
+        layer = UrstaThemePurpleGradientLayer();
+        state[kUrstaThemeGradientLayer] = layer;
+        if (UrstaThemeIsScrollSurface(view)) {
+            UIView *container = [[UIView alloc] initWithFrame:view.bounds];
+            container.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            container.userInteractionEnabled = NO;
+            layer.frame = container.bounds;
+            [container.layer addSublayer:layer];
+            if ([view isKindOfClass:[UITableView class]]) {
+                UITableView *table = (UITableView *)view;
+                state[kUrstaThemeOriginalBackgroundView] = table.backgroundView ?: (id)[NSNull null];
+                state[kUrstaThemeAppliedBackgroundView] = container;
+                table.backgroundView = container;
+            } else {
+                UICollectionView *collection = (UICollectionView *)view;
+                state[kUrstaThemeOriginalBackgroundView] = collection.backgroundView ?: (id)[NSNull null];
+                state[kUrstaThemeAppliedBackgroundView] = container;
+                collection.backgroundView = container;
+            }
+        } else {
+            layer.frame = view.bounds;
+            [view.layer insertSublayer:layer atIndex:0];
+        }
+    } else if (!UrstaThemeIsScrollSurface(view)) {
+        layer.frame = view.bounds;
+    }
+    view.backgroundColor = [UIColor clearColor];
+}
+
+static void UrstaThemeRemoveGradient(UIView *view) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
+    CAGradientLayer *layer = state[kUrstaThemeGradientLayer];
+    if (!layer) {
+        return;
+    }
+    [layer removeFromSuperlayer];
+    UIView *appliedBackgroundView = state[kUrstaThemeAppliedBackgroundView];
+    if (appliedBackgroundView) {
+        id original = state[kUrstaThemeOriginalBackgroundView];
+        UIView *restore = [original isKindOfClass:[UIView class]] ? original : nil;
+        if ([view isKindOfClass:[UITableView class]] &&
+            ((UITableView *)view).backgroundView == appliedBackgroundView) {
+            ((UITableView *)view).backgroundView = restore;
+        } else if ([view isKindOfClass:[UICollectionView class]] &&
+                   ((UICollectionView *)view).backgroundView == appliedBackgroundView) {
+            ((UICollectionView *)view).backgroundView = restore;
+        }
+    }
+    if (!view.backgroundColor || [view.backgroundColor isEqual:[UIColor clearColor]]) {
+        id original = state[kUrstaThemeOriginalBackground];
+        view.backgroundColor = [original isKindOfClass:[UIColor class]] ? original : nil;
+    }
+    [state removeObjectForKey:kUrstaThemeGradientLayer];
+    [state removeObjectForKey:kUrstaThemeOriginalBackground];
+    [state removeObjectForKey:kUrstaThemeOriginalBackgroundView];
+    [state removeObjectForKey:kUrstaThemeAppliedBackgroundView];
+    [state removeObjectForKey:kUrstaThemeGradientScope];
+}
+
 static void UrstaThemeRestoreView(UIView *view) {
+    UrstaThemeRemoveGradient(view);
     NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
     if (!state) {
         return;
@@ -174,21 +289,85 @@ static void UrstaThemeRevertAll(void) {
     [views removeAllObjects];
 }
 
+// The DM thread controller class is already relied on elsewhere in the
+// tweak (MessageSeenButtons hooks IGDirectThreadViewController), so using
+// it to recognise a chat surface guesses nothing new. Resolved by name and
+// nil-checked: if it disappears, the chat theme simply does not apply.
+static BOOL UrstaThemeViewIsInThread(UIView *view, Class threadClass) {
+    if (!threadClass) {
+        return NO;
+    }
+    UIViewController *nearest = [SPKUtils nearestViewControllerForView:view];
+    return [nearest isKindOfClass:threadClass];
+}
+
+static BOOL UrstaThemeViewIsThreadRoot(UIView *view, Class threadClass) {
+    if (!threadClass) {
+        return NO;
+    }
+    // A view controller's own view has the controller as next responder.
+    UIResponder *responder = view.nextResponder;
+    return [responder isKindOfClass:threadClass] &&
+           ((UIViewController *)responder).view == view;
+}
+
+// Our own settings surfaces stay unpainted so they remain readable.
+static BOOL UrstaThemeViewIsOwnSettings(UIView *view) {
+    UIViewController *nearest = [SPKUtils nearestViewControllerForView:view];
+    return [NSStringFromClass([nearest class]) hasPrefix:@"SPK"];
+}
+
 // Iterative walk (feed hierarchies are deep). Only the window itself and
 // known UIKit bars / Instagram's tab-bar buttons are tinted; everything else
-// inherits the window tint where Instagram left its own tint unset.
-static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor *secondary, Class tabButtonClass) {
+// inherits the window tint where Instagram left its own tint unset. The
+// gradient, when on, additionally paints the window, the root view and
+// table/collection backgrounds; the chat theme paints the DM thread's root
+// view and its table/collection backgrounds and tints the thread/composer.
+static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor *secondary,
+                                    Class tabButtonClass, Class threadClass, Class composerClass,
+                                    BOOL gradientOn, BOOL chatOn) {
     UrstaThemeTintView(window, primary, secondary);
+    if (gradientOn) {
+        UrstaThemeApplyGradient(window, UrstaThemeGradientScopeMain);
+    } else {
+        UrstaThemeRemoveGradient(window);
+    }
+    UIView *rootView = window.rootViewController.view;
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:window];
     while (stack.count > 0) {
         UIView *view = stack.lastObject;
         [stack removeLastObject];
-        if (view != window &&
-            ([view isKindOfClass:[UITabBar class]] ||
-             [view isKindOfClass:[UINavigationBar class]] ||
-             [view isKindOfClass:[UIToolbar class]] ||
-             (tabButtonClass && [view isKindOfClass:tabButtonClass]))) {
-            UrstaThemeTintView(view, primary, secondary);
+        if (view != window) {
+            BOOL isThreadRoot = chatOn && UrstaThemeViewIsThreadRoot(view, threadClass);
+            if ([view isKindOfClass:[UITabBar class]] ||
+                [view isKindOfClass:[UINavigationBar class]] ||
+                [view isKindOfClass:[UIToolbar class]] ||
+                (tabButtonClass && [view isKindOfClass:tabButtonClass]) ||
+                isThreadRoot ||
+                (chatOn && composerClass && [view isKindOfClass:composerClass] &&
+                 UrstaThemeViewIsInThread(view, threadClass))) {
+                UrstaThemeTintView(view, primary, secondary);
+            }
+            BOOL isScrollSurface = UrstaThemeIsScrollSurface(view);
+            if (view == rootView || isScrollSurface || isThreadRoot) {
+                BOOL inThread = isThreadRoot ||
+                                (isScrollSurface && UrstaThemeViewIsInThread(view, threadClass));
+                NSUInteger scope = 0;
+                if (view == rootView || isScrollSurface) {
+                    scope |= UrstaThemeGradientScopeMain;
+                }
+                if (inThread) {
+                    scope |= UrstaThemeGradientScopeChat;
+                }
+                BOOL desired = ((gradientOn && (scope & UrstaThemeGradientScopeMain)) ||
+                                (chatOn && (scope & UrstaThemeGradientScopeChat))) &&
+                               !UrstaThemeViewIsOwnSettings(view);
+                if (desired) {
+                    UrstaThemeApplyGradient(view, scope);
+                } else {
+                    UrstaThemeRemoveGradient(view);
+                }
+            }
         }
         [stack addObjectsFromArray:view.subviews];
     }
@@ -204,18 +383,39 @@ static void UrstaThemeApplyOnMainQueue(void) {
     const UrstaThemePreset *preset = UrstaThemeCurrentPreset();
     UIColor *primary = UrstaThemePrimaryColor(preset);
     UIColor *secondary = UrstaThemeSecondaryColor(preset);
+    BOOL gradientOn = [SPKUtils getBoolPref:kUrstaThemeGradientKey];
+    BOOL chatOn = [SPKUtils getBoolPref:kUrstaThemeChatKey];
+    // Gradients on views no longer in a window (discarded screens) cannot be
+    // reached by the walk; drop the ones whose option just turned off.
+    for (UIView *view in UrstaThemeTintedViews().allObjects) {
+        NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
+        if (!state[kUrstaThemeGradientLayer]) {
+            continue;
+        }
+        NSUInteger scope = [state[kUrstaThemeGradientScope] unsignedIntegerValue];
+        BOOL keep = (gradientOn && (scope & UrstaThemeGradientScopeMain)) ||
+                    (chatOn && (scope & UrstaThemeGradientScopeChat));
+        if (!keep) {
+            UrstaThemeRemoveGradient(view);
+        }
+    }
     // Resolved by name and nil-checked: if a future Instagram renames the
-    // class, tab buttons simply fall back to inheriting the window tint.
+    // classes, tab buttons fall back to inheriting the window tint and the
+    // chat theme does not apply.
     Class tabButtonClass = objc_getClass("IGTabBarButton");
+    Class threadClass = NSClassFromString(@"IGDirectThreadViewController");
+    Class composerClass = objc_getClass("IGDirectComposer");
     for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
         if (![scene isKindOfClass:[UIWindowScene class]]) {
             continue;
         }
         for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            UrstaThemeApplyToWindow(window, primary, secondary, tabButtonClass);
+            UrstaThemeApplyToWindow(window, primary, secondary, tabButtonClass,
+                                    threadClass, composerClass, gradientOn, chatOn);
         }
     }
-    SPKLog(@"UrstaTheme", @"Applied preset %s", preset->identifier);
+    SPKLog(@"UrstaTheme", @"Applied preset %s gradient=%d chat=%d",
+           preset->identifier, gradientOn, chatOn);
 }
 
 void UrstaThemeApply(void) {

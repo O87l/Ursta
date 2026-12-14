@@ -20,7 +20,8 @@
 static NSString *const kSPKAuraUpsellButtonIdentifier = @"aura_upsell_button";
 
 static inline BOOL SPKHideViewerPlusButtonEnabled(void) {
-    return [SPKUtils getBoolPref:@"stories_hide_ig_plus_button"];
+    return [SPKUtils getBoolPref:@"stories_hide_ig_plus_button"] ||
+           [SPKUtils getBoolPref:@"ursta_plus_unlock"];
 }
 
 %group SPKHideViewerPlusButtonHooks

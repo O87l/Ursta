@@ -16,6 +16,12 @@
 FOUNDATION_EXPORT NSString *const kUrstaThemeEnabledKey;
 /// Selected preset identifier (NSString, default @"sunset").
 FOUNDATION_EXPORT NSString *const kUrstaThemePresetKey;
+/// Full purple gradient background on main surfaces (BOOL, default NO).
+/// Only takes effect while the master theme switch is on.
+FOUNDATION_EXPORT NSString *const kUrstaThemeGradientKey;
+/// Chat theme: purple gradient + accent tint inside DM threads
+/// (BOOL, default NO). Only while the master theme switch is on.
+FOUNDATION_EXPORT NSString *const kUrstaThemeChatKey;
 
 /// Posted by the settings UI after either preference above changes, so the
 /// theme re-applies (or fully reverts) without a restart.

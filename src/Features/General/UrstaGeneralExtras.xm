@@ -34,7 +34,8 @@ static inline BOOL UrstaReopenLastTabEnabled(void) {
 }
 
 static inline BOOL UrstaHidePlusUpsellsEnabled(void) {
-    return [SPKUtils getBoolPref:kUrstaHidePlusUpsellsKey];
+    return [SPKUtils getBoolPref:kUrstaHidePlusUpsellsKey] ||
+           [SPKUtils getBoolPref:@"ursta_plus_unlock"];
 }
 
 #pragma mark - Reopen where you left off (last tab)

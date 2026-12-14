@@ -112,6 +112,9 @@ FOUNDATION_EXPORT void SPKInstallStoryVideoStickerHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallHideRecentHighlightsHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallUrstaMessagesInboxHooksIfNeeded(void);
 FOUNDATION_EXPORT void SPKInstallUrstaGeneralExtrasHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaIGSettingsEntryHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaPlusUnlockHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallUrstaFakeLocationHooksIfEnabled(void);
 
 // Master kill switch: when YES, suppress all feature hook installation, but
 // keep the home long-press shortcut so users can still reach Settings to turn
@@ -125,6 +128,7 @@ static BOOL SPKShouldSuppressFeatureHooks(void) {
 static void SPKInstallEssentialAccessHooks(void) {
     SPKInstallNavigationHooksIfNeeded();
     SPKInstallSettingsShortcutsHooksIfNeeded();
+    SPKInstallUrstaIGSettingsEntryHooksIfEnabled();
 }
 
 // Every feature installer below goes through SPK_INSTALL so a single installer
@@ -157,7 +161,12 @@ void SPKInstallLaunchCriticalHooks(void) {
     // gates reshape the bar into the floating pill even pre-26 (only the glass
     // material is unavailable). The ObjC button hooks inside self-skip when
     // their classes are absent, so this is safe on older systems.
-    if ([SPKUtils spk_isLiquidGlassEffectivelyEnabled]) {
+    // Feature Lab toggles force single gates inside the same installer, so
+    // it also runs when only a lab toggle is on (all default off).
+    if ([SPKUtils spk_isLiquidGlassEffectivelyEnabled] ||
+        [SPKUtils getBoolPref:@"ursta_feature_lab_liquid_glass_nav"] ||
+        [SPKUtils getBoolPref:@"ursta_feature_lab_liquid_glass_home_header"] ||
+        [SPKUtils getBoolPref:@"ursta_feature_lab_floating_tab_bar"]) {
         SPK_INSTALL(SPKInstallLiquidGlassHooksIfEnabled);
     }
     SPK_INSTALL(SPKInstallTweakLaunchCriticalHooks);
@@ -166,6 +175,7 @@ void SPKInstallLaunchCriticalHooks(void) {
     SPK_INSTALL(SPKInstallStoryAdBlockingHooksIfEnabled);
     SPK_INSTALL(SPKInstallNavigationHooksIfNeeded);
     SPK_INSTALL(SPKInstallSettingsShortcutsHooksIfNeeded);
+    SPK_INSTALL(SPKInstallUrstaIGSettingsEntryHooksIfEnabled);
 }
 
 void SPKInstallFeedSurfaceHooksIfNeeded(void) {
@@ -329,6 +339,8 @@ void SPKInstallGeneralUIHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallFixDuplicateNotificationsHooksIfNeeded);
     SPK_INSTALL(SPKInstallOpenPostNativePushHooksIfNeeded);
     SPK_INSTALL(SPKInstallUrstaGeneralExtrasHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaPlusUnlockHooksIfEnabled);
+    SPK_INSTALL(SPKInstallUrstaFakeLocationHooksIfEnabled);
 }
 
 void SPKInstallEnabledFeatureHooks(void) {
