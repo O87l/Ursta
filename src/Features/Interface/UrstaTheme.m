@@ -177,9 +177,9 @@ static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
     CAGradientLayer *layer = [CAGradientLayer layer];
     layer.name = @"ursta.theme.gradient";
     layer.colors = @[
-        (__bridge id)[UIColor colorWithRed:0.165 green:0.039 blue:0.369 alpha:1.0].CGColor,
-        (__bridge id)[UIColor colorWithRed:0.486 green:0.227 blue:0.929 alpha:1.0].CGColor,
-        (__bridge id)[UIColor colorWithRed:0.576 green:0.145 blue:0.757 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.102 green:0.020 blue:0.200 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.180 green:0.039 blue:0.353 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.290 green:0.078 blue:0.510 alpha:1.0].CGColor,
     ];
     layer.locations = @[ @0.0, @0.55, @1.0 ];
     layer.startPoint = CGPointMake(0.0, 0.0);
