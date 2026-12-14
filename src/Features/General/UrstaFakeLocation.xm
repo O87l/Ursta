@@ -48,7 +48,7 @@ static const UrstaFakeLocationPreset *UrstaFakeLocationPresetForIdentifier(NSStr
     return NULL;
 }
 
-UIMenu *UrstaFakeLocationPresetMenu(void) {
+extern "C" UIMenu *UrstaFakeLocationPresetMenu(void) {
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray arrayWithCapacity:kUrstaFakeLocationPresetCount + 1];
     // Same property-list contract as SPKMenuCommand in
     // SPKTopicSettingsSupport: menuChanged: persists value under defaultsKey
@@ -76,7 +76,7 @@ UIMenu *UrstaFakeLocationPresetMenu(void) {
 
 #pragma mark - Coordinate resolution
 
-BOOL UrstaFakeLocationEnabled(void) {
+extern "C" BOOL UrstaFakeLocationEnabled(void) {
     return [SPKUtils getBoolPref:kUrstaFakeLocationEnabledKey];
 }
 
