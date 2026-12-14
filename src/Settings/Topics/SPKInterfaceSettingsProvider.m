@@ -75,6 +75,32 @@
                 };
                 chat;
             }),
+            ({
+                SPKSetting *bg = [SPKSetting buttonCellWithTitle:SPKL(@"URSTA_THEME_BG_IMAGE_TITLE")
+                                                       subtitle:UrstaThemeHasBackgroundImage() ? SPKL(@"URSTA_THEME_BG_IMAGE_SET") : nil
+                                                           icon:SPKSettingsSystemIcon(@"photo", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                         action:^{ UrstaThemePickBackgroundImage(); }];
+                bg.helpText = SPKL(@"URSTA_THEME_BG_IMAGE_HELP");
+                bg;
+            }),
+            ({
+                SPKSetting *dim = [SPKSetting stepperCellWithTitle:SPKL(@"URSTA_THEME_BG_DIM_TITLE")
+                                                         subtitle:nil
+                                                             icon:SPKSettingsSystemIcon(@"circle.lefthalf.filled", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                      defaultsKey:kUrstaThemeBackgroundDimKey
+                                                              min:0 max:90 step:5
+                                                            label:@"%" singularLabel:@"%"];
+                dim.helpText = SPKL(@"URSTA_THEME_BG_DIM_HELP");
+                dim.action = ^{ [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil]; };
+                dim;
+            }),
+            ({
+                SPKSetting *remove = [SPKSetting buttonCellWithTitle:SPKL(@"URSTA_THEME_BG_REMOVE_TITLE")
+                                                           subtitle:nil
+                                                               icon:SPKSettingsSystemIcon(@"trash", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                             action:^{ UrstaThemeRemoveBackgroundImage(); }];
+                remove;
+            }),
         ],
                         nil),
         SPKTopicSection(SPKL(@"INTERFACE_NOTIFICATIONS_HEADER"), @[

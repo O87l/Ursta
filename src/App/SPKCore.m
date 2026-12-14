@@ -271,6 +271,7 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"ursta_theme_preset" : @"sunset",
         @"ursta_theme_gradient" : @(NO),
         @"ursta_theme_chat" : @(NO),
+        @"ursta_theme_bg_dim" : @(45),
         @"ursta_ghost_mode" : @(NO),
         @"ursta_filter_words_enabled" : @(NO),
         @"ursta_filter_words" : @[],

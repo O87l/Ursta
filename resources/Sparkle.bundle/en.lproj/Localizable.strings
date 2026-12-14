@@ -2302,6 +2302,12 @@
 "URSTA_STORIES_ARCHIVE_VIEWERS_UNKNOWN_LABEL" = "Viewers not fetched yet";
 "URSTA_STORIES_HIDE_COMMENTS_HELP" = "Hides the comments shown on top of stories. The story caption itself stays visible.";
 "URSTA_STORIES_HIDE_COMMENTS_TITLE" = "Hide Story Comments";
+"URSTA_THEME_BG_DIM_HELP" = "Darkens the background image so text stays readable.";
+"URSTA_THEME_BG_DIM_TITLE" = "Background Dim";
+"URSTA_THEME_BG_IMAGE_HELP" = "Pick an image from your photo library to use behind the main screens. Turn on the purple gradient background to show it.";
+"URSTA_THEME_BG_IMAGE_SET" = "Image set";
+"URSTA_THEME_BG_IMAGE_TITLE" = "Background Image";
+"URSTA_THEME_BG_REMOVE_TITLE" = "Remove Background Image";
 "URSTA_THEME_CHAT_HELP" = "Applies the purple gradient and accent colour inside direct-message chats.";
 "URSTA_THEME_CHAT_TITLE" = "Chat theme";
 "URSTA_THEME_GRADIENT_HELP" = "Paints a purple gradient behind the main screens. Areas Instagram paints itself (posts, headers) keep their own background.";

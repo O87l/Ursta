@@ -2,6 +2,7 @@
 
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
+#import <PhotosUI/PhotosUI.h>
 
 #import "SPKStrings.h"
 #import "../../App/SPKStabilityGuard.h"
@@ -12,6 +13,7 @@ NSString *const kUrstaThemeEnabledKey = @"ursta_theme_enabled";
 NSString *const kUrstaThemePresetKey = @"ursta_theme_preset";
 NSString *const kUrstaThemeGradientKey = @"ursta_theme_gradient";
 NSString *const kUrstaThemeChatKey = @"ursta_theme_chat";
+NSString *const kUrstaThemeBackgroundDimKey = @"ursta_theme_bg_dim";
 NSNotificationName const UrstaThemeDidChangeNotification = @"UrstaThemeDidChangeNotification";
 
 // MARK: - Presets
@@ -141,6 +143,8 @@ static NSString *const kUrstaThemeChatTint = @"chatTint";
 static NSString *const kUrstaThemeOriginalOverrideStyle = @"originalOverrideStyle";
 static NSString *const kUrstaThemeAppliedOverrideStyle = @"appliedOverrideStyle";
 static NSString *const kUrstaThemeOverrideScope = @"overrideScope";
+static NSString *const kUrstaThemePaintOriginal = @"paintOriginal";
+static NSString *const kUrstaThemePaintApplied = @"paintApplied";
 
 // Which option put a gradient on a view, so turning one option off removes
 // exactly its gradients and leaves the other's alone.
@@ -316,7 +320,28 @@ static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
 
 @interface UrstaThemeGradientContainerView : UIView
 @property (nonatomic, strong, readonly) CAGradientLayer *gradientLayer;
+@property (nonatomic, strong, readonly) UIImageView *imageView;
+@property (nonatomic, strong, readonly) UIView *dimView;
+- (void)refreshBackground;
 @end
+
+static NSString *UrstaThemeBackgroundImagePath(void) {
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    return [docs stringByAppendingPathComponent:@"UrstaThemeBackground.jpg"];
+}
+BOOL UrstaThemeHasBackgroundImage(void) {
+    return [[NSFileManager defaultManager] fileExistsAtPath:UrstaThemeBackgroundImagePath()];
+}
+static UIImage *UrstaThemeBackgroundImage(void) {
+    static UIImage *cached; static NSDate *cachedDate;
+    NSString *path = UrstaThemeBackgroundImagePath();
+    NSDate *date = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil][NSFileModificationDate];
+    if (!date) { cached = nil; cachedDate = nil; return nil; }
+    if (!cached || ![cachedDate isEqualToDate:date]) {
+        cached = [UIImage imageWithContentsOfFile:path]; cachedDate = date;
+    }
+    return cached;
+}
 
 @implementation UrstaThemeGradientContainerView
 
@@ -326,6 +351,15 @@ static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
         _gradientLayer = UrstaThemePurpleGradientLayer();
         _gradientLayer.frame = self.bounds;
         [self.layer addSublayer:_gradientLayer];
+        _imageView = [[UIImageView alloc] initWithFrame:self.bounds];
+        _imageView.contentMode = UIViewContentModeScaleAspectFill;
+        _imageView.clipsToBounds = YES;
+        _imageView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [self addSubview:_imageView];
+        _dimView = [[UIView alloc] initWithFrame:self.bounds];
+        _dimView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [self addSubview:_dimView];
+        [self refreshBackground];
         self.backgroundColor = [UIColor clearColor];
         self.opaque = NO;
         self.userInteractionEnabled = NO;
@@ -335,6 +369,15 @@ static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
     return self;
 }
 
+- (void)refreshBackground {
+    UIImage *image = UrstaThemeBackgroundImage();
+    self.imageView.image = image;
+    self.imageView.hidden = !image;
+    self.gradientLayer.hidden = image != nil;
+    CGFloat dim = [SPKUtils getDoublePref:kUrstaThemeBackgroundDimKey];
+    dim = dim > 1.0 ? dim/100.0 : (dim <= 0 ? 0.45 : dim);
+    self.dimView.backgroundColor = [UIColor colorWithWhite:0 alpha:image ? dim : 0];
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
     // No implicit animation: the gradient must track bounds changes
@@ -413,6 +456,7 @@ static void UrstaThemeApplyGradient(UIView *view, NSUInteger scope) {
         // Instagram inserts at index 0 later is never covered.
         container.layer.zPosition = -1000.0;
     }
+    [container refreshBackground];
     view.backgroundColor = [UIColor clearColor];
 }
 
@@ -606,7 +650,31 @@ static void UrstaThemeRemoveCustomTabBarBackground(UIView *view) {
     [state removeObjectForKey:kUrstaThemeAppliedBarBackground];
 }
 
+
+// Direct surface painting: IG 458 cells/hosting views are opaque black and
+// cover any backgroundView gradient, so surfaces themselves are painted
+// dark purple and cells a lighter purple card colour. Originals recorded.
+static UIColor *UrstaThemeSurfaceColor(void){return [UIColor colorWithRed:0.125 green:0.027 blue:0.247 alpha:1];} // #20073f
+static UIColor *UrstaThemeCardColor(void){return [UIColor colorWithRed:0.227 green:0.078 blue:0.400 alpha:0.92];} // #3a1466
+static void UrstaThemePaintView(UIView *view, UIColor *color){
+    NSMutableDictionary *state=UrstaThemeStateForView(view,YES);
+    if([view.backgroundColor isEqual:color] && state[kUrstaThemePaintApplied]) return;
+    state[kUrstaThemePaintOriginal]=view.backgroundColor?:(id)[NSNull null];
+    state[kUrstaThemePaintApplied]=color; view.backgroundColor=color;
+}
+static void UrstaThemeRemovePaint(UIView *view){
+    NSMutableDictionary *state=UrstaThemeStateForView(view,NO);
+    UIColor *applied=state[kUrstaThemePaintApplied]; if(!applied) return;
+    if([view.backgroundColor isEqual:applied]){
+        id o=state[kUrstaThemePaintOriginal];
+        view.backgroundColor=[o isKindOfClass:[UIColor class]]?o:nil;
+    }
+    [state removeObjectForKey:kUrstaThemePaintOriginal];
+    [state removeObjectForKey:kUrstaThemePaintApplied];
+}
+static BOOL UrstaThemeCachedPaintOn;
 static void UrstaThemeRestoreView(UIView *view) {
+    UrstaThemeRemovePaint(view);
     UrstaThemeRemoveGradient(view);
     UrstaThemeRemoveBarBackground(view);
     UrstaThemeRemoveCustomTabBarBackground(view);
@@ -883,6 +951,25 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
                 }
             }
         }
+
+            if ((gradientOn || chatOn) && !UrstaThemeViewIsExcludedSurface(view)) {
+                BOOL isCell=[view isKindOfClass:[UITableViewCell class]]||[view isKindOfClass:[UICollectionViewCell class]];
+                BOOL isVCView=[view.nextResponder isKindOfClass:[UIViewController class]];
+                NSString *cn=NSStringFromClass([view class]);
+                BOOL isHosting=[cn containsString:@"Hosting"]||[cn containsString:@"IGSettingScreen"];
+                CGRect wf=[view convertRect:view.bounds toView:window];
+                BOOL large=wf.size.width>window.bounds.size.width*0.7 && wf.size.height>window.bounds.size.height*0.35;
+                if (isCell) {
+                    UrstaThemePaintView(view, UrstaThemeCardColor());
+                    UIView *cv=[view isKindOfClass:[UITableViewCell class]]?((UITableViewCell*)view).contentView:((UICollectionViewCell*)view).contentView;
+                    if(cv) UrstaThemePaintView(cv,[UIColor clearColor]);
+                } else if (isVCView || isHosting || (large && view.backgroundColor && view.opaque)) {
+                    if (view!=rootView && !UrstaThemeIsScrollSurface(view))
+                        UrstaThemePaintView(view, UrstaThemeSurfaceColor());
+                }
+            } else if (UrstaThemeStateForView(view,NO)[kUrstaThemePaintApplied]) {
+                UrstaThemeRemovePaint(view);
+            }
         [stack addObjectsFromArray:view.subviews];
     }
 }
@@ -962,6 +1049,10 @@ static void UrstaThemeDidMoveToWindow(UIView *view, SEL _cmd) {
     if (!window || window.windowLevel != UIWindowLevelNormal) {
         return;
     }
+    if (([view isKindOfClass:[UITableViewCell class]] || [view isKindOfClass:[UICollectionViewCell class]]) && UrstaThemeCachedPaintOn && !UrstaThemeViewIsExcludedSurface(view)) {
+        UrstaThemePaintView(view, UrstaThemeCardColor());
+        return;
+    }
     if (![view isKindOfClass:[UITableView class]] &&
         ![view isKindOfClass:[UICollectionView class]] &&
         ![view isKindOfClass:[UINavigationBar class]] &&
@@ -1011,7 +1102,15 @@ static void UrstaThemeSwizzle(Class cls, SEL selector, IMP replacement,
     }
 }
 
+typedef void (*UrstaThemeAppearIMP)(id, SEL, BOOL);
+static UrstaThemeAppearIMP UrstaThemeOriginalViewWillAppear;
+static void UrstaThemeViewWillAppear(UIViewController *vc, SEL _cmd, BOOL animated){
+    if(UrstaThemeOriginalViewWillAppear) UrstaThemeOriginalViewWillAppear(vc,_cmd,animated);
+    if(UrstaThemeEnabledCached) UrstaThemeScheduleReapply();
+}
 static void UrstaThemeInstallNavigationHooks(void) {
+    UrstaThemeSwizzle([UIViewController class], @selector(viewWillAppear:),
+                      (IMP)UrstaThemeViewWillAppear,(IMP *)&UrstaThemeOriginalViewWillAppear);
     UrstaThemeSwizzle([UIView class], @selector(didMoveToWindow),
                       (IMP)UrstaThemeDidMoveToWindow,
                       (IMP *)&UrstaThemeOriginalDidMoveToWindow);
@@ -1026,6 +1125,7 @@ static void UrstaThemeApplyOnMainQueueBody(void) {
     // registered default (NO); safe-startup mode is checked explicitly.
     if (![SPKUtils getBoolPref:kUrstaThemeEnabledKey] || SPKStabilityGuardIsSafeStartupMode()) {
         UrstaThemeEnabledCached = NO;
+        UrstaThemeCachedPaintOn = NO;
         UrstaThemeRevertAll();
         return;
     }
@@ -1035,6 +1135,7 @@ static void UrstaThemeApplyOnMainQueueBody(void) {
     UIColor *secondary = UrstaThemeSecondaryColor(preset);
     BOOL gradientOn = [SPKUtils getBoolPref:kUrstaThemeGradientKey];
     BOOL chatOn = [SPKUtils getBoolPref:kUrstaThemeChatKey];
+    UrstaThemeCachedPaintOn = gradientOn || chatOn;
     // Resolved by name and nil-checked: if a future Instagram renames the
     // classes, tab buttons fall back to inheriting the window tint and the
     // chat theme does not apply.
@@ -1139,4 +1240,51 @@ void SPKInstallUrstaThemeHooksIfEnabled(void) {
         }
         UrstaThemeApplyOnMainQueue();
     });
+}
+
+// MARK: - Custom background image picker
+@interface UrstaThemePickerDelegate : NSObject <PHPickerViewControllerDelegate>
+@end
+@implementation UrstaThemePickerDelegate
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    PHPickerResult *result = results.firstObject;
+    if (!result) return;
+    [result.itemProvider loadObjectOfClass:[UIImage class] completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
+        if (![object isKindOfClass:[UIImage class]]) return;
+        UIImage *image = (UIImage *)object;
+        CGFloat maxDim = 1600.0;
+        CGFloat scale = MIN(1.0, maxDim / MAX(image.size.width, image.size.height));
+        if (scale < 1.0) {
+            CGSize size = CGSizeMake(image.size.width*scale, image.size.height*scale);
+            image = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *c){ [image drawInRect:CGRectMake(0,0,size.width,size.height)]; }];
+        }
+        NSData *data = UIImageJPEGRepresentation(image, 0.85);
+        [data writeToFile:UrstaThemeBackgroundImagePath() atomically:YES];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+        });
+    }];
+}
+@end
+void UrstaThemePickBackgroundImage(void) {
+    PHPickerConfiguration *config = [[PHPickerConfiguration alloc] init];
+    config.filter = [PHPickerFilter imagesFilter];
+    config.selectionLimit = 1;
+    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
+    static UrstaThemePickerDelegate *delegate;
+    delegate = [UrstaThemePickerDelegate new];
+    picker.delegate = delegate;
+    UIViewController *top = nil;
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]])
+            for (UIWindow *w in ((UIWindowScene*)scene).windows)
+                if (w.isKeyWindow) top = w.rootViewController;
+    }
+    while (top.presentedViewController) top = top.presentedViewController;
+    [top presentViewController:picker animated:YES completion:nil];
+}
+void UrstaThemeRemoveBackgroundImage(void) {
+    [[NSFileManager defaultManager] removeItemAtPath:UrstaThemeBackgroundImagePath() error:nil];
+    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
 }

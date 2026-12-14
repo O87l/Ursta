@@ -2302,6 +2302,12 @@
 "URSTA_STORIES_ARCHIVE_VIEWERS_UNKNOWN_LABEL" = "لم يُجلب المشاهدون بعد";
 "URSTA_STORIES_HIDE_COMMENTS_HELP" = "يخفي التعليقات الظاهرة فوق القصص. يبقى نص القصة نفسه ظاهراً.";
 "URSTA_STORIES_HIDE_COMMENTS_TITLE" = "إخفاء تعليقات القصص";
+"URSTA_THEME_BG_DIM_HELP" = "يعتّم صورة الخلفية حتى يبقى النص مقروءاً.";
+"URSTA_THEME_BG_DIM_TITLE" = "تعتيم الخلفية";
+"URSTA_THEME_BG_IMAGE_HELP" = "اختر صورة من الاستوديو لاستخدامها خلف الشاشات الرئيسية. فعّل الخلفية المتدرجة البنفسجية لإظهارها.";
+"URSTA_THEME_BG_IMAGE_SET" = "تم تعيين صورة";
+"URSTA_THEME_BG_IMAGE_TITLE" = "صورة الخلفية";
+"URSTA_THEME_BG_REMOVE_TITLE" = "إزالة صورة الخلفية";
 "URSTA_THEME_CHAT_HELP" = "يطبّق التدرّج البنفسجي ولون التمييز داخل محادثات الرسائل المباشرة.";
 "URSTA_THEME_CHAT_TITLE" = "سمة المحادثات";
 "URSTA_THEME_GRADIENT_HELP" = "يضع تدرّجاً بنفسجياً خلف الشاشات الرئيسية. المناطق التي يلوّنها إنستغرام بنفسه (المنشورات والترويسات) تبقى بخلفيتها.";

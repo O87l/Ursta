@@ -28,7 +28,11 @@ FOUNDATION_EXPORT NSString *const kUrstaThemeChatKey;
 
 /// Posted by the settings UI after either preference above changes, so the
 /// theme re-applies (or fully reverts) without a restart.
+FOUNDATION_EXPORT NSString *const kUrstaThemeBackgroundDimKey;
 FOUNDATION_EXPORT NSNotificationName const UrstaThemeDidChangeNotification;
+BOOL UrstaThemeHasBackgroundImage(void);
+void UrstaThemePickBackgroundImage(void);
+void UrstaThemeRemoveBackgroundImage(void);
 
 /// Preset picker menu for the settings UI. Commands carry the same
 /// defaultsKey/value property-list shape the other topic menus use, so the
