@@ -29,6 +29,21 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     };
 
     return SPKTopicNavigationSetting(SPKL(@"FEED_TITLE"), @"feed", 24.0, @[
+        SPKTopicSection(SPKL(@"URSTA_FILTER_HEADER"), @[
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_FILTER_WORDS_ENABLED_TITLE")
+                                           icon:SPKSettingsIcon(@"filter")
+                                    defaultsKey:kUrstaFilterWordsEnabledKey],
+                               SPKL(@"URSTA_FILTER_WORDS_ENABLED_HELP")),
+            SPKSettingWithHelp(filterWordsList,
+                               SPKL(@"URSTA_FILTER_WORDS_LIST_HELP")),
+            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_FILTER_ACCOUNTS_ENABLED_TITLE")
+                                           icon:SPKSettingsIcon(@"user_unfollow")
+                                    defaultsKey:kUrstaFilterAccountsEnabledKey],
+                               SPKL(@"URSTA_FILTER_ACCOUNTS_ENABLED_HELP")),
+            SPKSettingWithHelp(filterAccountsList,
+                               SPKL(@"URSTA_FILTER_ACCOUNTS_LIST_HELP")),
+        ],
+                        nil),
         SPKTopicSection(SPKL(@"FEED_ACTION_BUTTON_HEADER"), @[
             SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"FEED_ACTION_BUTTON_FEED_ACTION_BUTTON_TITLE")
                                            icon:SPKSettingsIcon(@"action")
@@ -102,21 +117,6 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
                                     defaultsKey:@"feed_hide_repost_btn"
                                 requiresRestart:YES],
                                SPKL(@"FEED_LAYOUT_HIDE_REPOST_BUTTON_HELP"))
-        ],
-                        nil),
-        SPKTopicSection(SPKL(@"URSTA_FILTER_HEADER"), @[
-            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_FILTER_WORDS_ENABLED_TITLE")
-                                           icon:SPKSettingsIcon(@"filter")
-                                    defaultsKey:kUrstaFilterWordsEnabledKey],
-                               SPKL(@"URSTA_FILTER_WORDS_ENABLED_HELP")),
-            SPKSettingWithHelp(filterWordsList,
-                               SPKL(@"URSTA_FILTER_WORDS_LIST_HELP")),
-            SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"URSTA_FILTER_ACCOUNTS_ENABLED_TITLE")
-                                           icon:SPKSettingsIcon(@"user_unfollow")
-                                    defaultsKey:kUrstaFilterAccountsEnabledKey],
-                               SPKL(@"URSTA_FILTER_ACCOUNTS_ENABLED_HELP")),
-            SPKSettingWithHelp(filterAccountsList,
-                               SPKL(@"URSTA_FILTER_ACCOUNTS_LIST_HELP")),
         ],
                         nil),
         SPKTopicSection(SPKL(@"FEED_METRICS_HEADER"), @[

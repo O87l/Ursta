@@ -2221,6 +2221,7 @@
 "URSTA_GEN_REOPEN_LAST_TAB_HELP" = "يفتح إنستغرام على التبويب الذي كنت تستخدمه آخر مرة بدلاً من البدء دائماً من الصفحة الرئيسية. لهذا الخيار الأولوية على اختيار تبويب البدء.";
 "URSTA_GEN_HIDE_PLUS_UPSELLS_TITLE" = "إخفاء عروض Instagram Plus";
 "URSTA_GEN_HIDE_PLUS_UPSELLS_HELP" = "يخفي أزرار الترقية إلى Instagram Plus أينما ظهرت في التطبيق.";
+"URSTA_THEME_HEADER" = "سمة Ursta";
 "URSTA_THEME_TITLE" = "سمة الألوان";
 "URSTA_THEME_HELP" = "يلوّن أيقونات شريط التبويب وأشرطة التنقل وعناصر التمييز الأخرى باللون المحدد. أوقفه لاستعادة ألوان Instagram الأصلية تمامًا.";
 "URSTA_THEME_PRESET_TITLE" = "لون السمة";

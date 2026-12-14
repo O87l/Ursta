@@ -16,6 +16,35 @@
 
 + (SPKSetting *)rootSetting {
     NSMutableArray *sections = [NSMutableArray arrayWithArray:@[
+        SPKTopicSection(SPKL(@"URSTA_THEME_HEADER"), @[
+            ({
+                // Ursta accent theme: plain pref-backed switch (so turning it
+                // on also runs the feature installers) + a preset menu gated
+                // on it. Both post the change notification the theme engine
+                // observes; turning the switch off restores original tints.
+                SPKSetting *theme = [SPKSetting switchCellWithTitle:SPKL(@"URSTA_THEME_TITLE")
+                                                               icon:SPKSettingsSystemIcon(@"paintpalette", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                        defaultsKey:kUrstaThemeEnabledKey];
+                theme.helpText = SPKL(@"URSTA_THEME_HELP");
+                theme.reloadsTableOnSwitchChange = YES;
+                theme.action = ^{
+                    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+                };
+                theme;
+            }),
+            ({
+                SPKSetting *preset = [SPKSetting menuCellWithTitle:SPKL(@"URSTA_THEME_PRESET_TITLE")
+                                                              icon:SPKSettingsSystemIcon(@"paintpalette.fill", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
+                                                              menu:UrstaThemePresetMenu()];
+                preset.defaultsKey = kUrstaThemePresetKey;
+                preset.enabledProvider = ^BOOL {
+                    return [SPKUtils getBoolPref:kUrstaThemeEnabledKey];
+                };
+                preset.helpText = SPKL(@"URSTA_THEME_PRESET_HELP");
+                preset;
+            }),
+        ],
+                        nil),
         SPKTopicSection(SPKL(@"INTERFACE_NOTIFICATIONS_HEADER"), @[
             SPKSettingWithHelp([SPKSetting navigationCellWithTitle:SPKL(@"INTERFACE_NOTIFICATIONS_HEADER")
                                            subtitle:nil
@@ -43,32 +72,6 @@
                 };
                 appFont.helpText = SPKL(@"INTERFACE_APPEARANCE_APP_FONT_HELP");
                 appFont;
-            }),
-            ({
-                // Ursta accent theme: plain pref-backed switch (so turning it
-                // on also runs the feature installers) + a preset menu gated
-                // on it. Both post the change notification the theme engine
-                // observes; turning the switch off restores original tints.
-                SPKSetting *theme = [SPKSetting switchCellWithTitle:SPKL(@"URSTA_THEME_TITLE")
-                                                               icon:SPKSettingsSystemIcon(@"paintpalette", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
-                                                        defaultsKey:kUrstaThemeEnabledKey];
-                theme.helpText = SPKL(@"URSTA_THEME_HELP");
-                theme.reloadsTableOnSwitchChange = YES;
-                theme.action = ^{
-                    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
-                };
-                theme;
-            }),
-            ({
-                SPKSetting *preset = [SPKSetting menuCellWithTitle:SPKL(@"URSTA_THEME_PRESET_TITLE")
-                                                              icon:SPKSettingsSystemIcon(@"paintpalette.fill", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
-                                                              menu:UrstaThemePresetMenu()];
-                preset.defaultsKey = kUrstaThemePresetKey;
-                preset.enabledProvider = ^BOOL {
-                    return [SPKUtils getBoolPref:kUrstaThemeEnabledKey];
-                };
-                preset.helpText = SPKL(@"URSTA_THEME_PRESET_HELP");
-                preset;
             }),
         ],
                         nil),

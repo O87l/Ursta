@@ -259,6 +259,22 @@ static NSDictionary *SPKFeatureDefaults(void) {
         // Ursta accent theme: off by default; preset only matters once on.
         @"ursta_theme_enabled" : @(NO),
         @"ursta_theme_preset" : @"sunset",
+        @"ursta_ghost_mode" : @(NO),
+        @"ursta_filter_words_enabled" : @(NO),
+        @"ursta_filter_words" : @[],
+        @"ursta_filter_accounts_enabled" : @(NO),
+        @"ursta_filter_accounts" : @[],
+        @"ursta_msg_hidden_chats_enabled" : @(NO),
+        @"ursta_msg_hidden_chats" : @[],
+        @"ursta_msg_inbox_filter_enabled" : @(NO),
+        @"ursta_msg_inbox_filter_type" : @"all",
+        @"ursta_msg_inbox_filter_keyword" : @"",
+        @"ursta_general_max_quality_playback" : @(NO),
+        @"ursta_general_reopen_last_tab" : @(NO),
+        @"ursta_general_hide_plus_upsells" : @(NO),
+        @"ursta_instants_full_quality" : @(NO),
+        @"ursta_instants_text_overlay" : @(NO),
+        @"ursta_reels_playback_speed" : @"1",
         @"feed_disable_autoplay" : @(NO),
     } mutableCopy];
 

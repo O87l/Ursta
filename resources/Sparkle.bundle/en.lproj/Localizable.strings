@@ -2221,6 +2221,7 @@
 "URSTA_GEN_REOPEN_LAST_TAB_HELP" = "Instagram reopens on the tab you were last using instead of always starting on the feed. This takes priority over the launch tab choice.";
 "URSTA_GEN_HIDE_PLUS_UPSELLS_TITLE" = "Hide Instagram Plus Upsells";
 "URSTA_GEN_HIDE_PLUS_UPSELLS_HELP" = "Hides Instagram Plus upgrade buttons wherever they appear in the app.";
+"URSTA_THEME_HEADER" = "Ursta Theme";
 "URSTA_THEME_TITLE" = "Accent Theme";
 "URSTA_THEME_HELP" = "Colors the tab bar icons, navigation bars and other accent controls with the selected preset. Turn it off to restore Instagram's original colors exactly.";
 "URSTA_THEME_PRESET_TITLE" = "Theme Color";
