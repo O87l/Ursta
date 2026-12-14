@@ -49,10 +49,83 @@ static const void *kUrstaIGSettingsEntryButtonAssocKey = &kUrstaIGSettingsEntryB
 
 static BOOL UrstaIsInstagramSettingsController(UIViewController *controller) {
     NSString *className = NSStringFromClass(controller.class);
-    // Current builds: SwiftUI hosting controller for the settings screen.
-    // Legacy builds: the plain ObjC settings view controller name.
-    return [className containsString:@"IGSettingsHostingController"] ||
-           [className containsString:@"IGSettingsViewController"];
+    if ([className containsString:@"IGSettingsHostingController"] ||
+        [className containsString:@"IGSettingsViewController"] ||
+        [className containsString:@"IGSettingScreen"]) {
+        return YES;
+    }
+    // Broader fallback: a settings-named controller whose title also says
+    // settings (covers renamed hosting controllers on new IG builds).
+    BOOL settingsClass = [className localizedCaseInsensitiveContainsString:@"settings"];
+    NSString *title = controller.title ?: controller.navigationItem.title;
+    BOOL settingsTitle = title && [title localizedCaseInsensitiveContainsString:@"settings"];
+    return settingsClass && settingsTitle;
+}
+
+static UIButton *UrstaMakeIGSettingsEntryButton(void);
+static __weak UIViewController *UrstaSettingsEntryOwner;
+static UIButton *UrstaSettingsEntryButton;
+
+static UIWindow *UrstaSettingsEntryKeyWindow(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (scene.activationState != UISceneActivationStateForegroundActive ||
+            ![scene isKindOfClass:[UIWindowScene class]]) {
+            continue;
+        }
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.isKeyWindow) {
+                return window;
+            }
+        }
+    }
+    return UIApplication.sharedApplication.keyWindow;
+}
+
+static void UrstaRemoveIGSettingsEntryButton(void) {
+    [UrstaSettingsEntryButton removeFromSuperview];
+    UrstaSettingsEntryButton = nil;
+    UrstaSettingsEntryOwner = nil;
+}
+
+static void UrstaEnsureIGSettingsEntryButton(UIViewController *controller) {
+    if (!UrstaIsInstagramSettingsController(controller)) {
+        return;
+    }
+    if (![SPKUtils getBoolPref:kUrstaIGSettingsEntryKey]) {
+        UrstaRemoveIGSettingsEntryButton();
+        return;
+    }
+    UIWindow *window = controller.view.window ?: UrstaSettingsEntryKeyWindow();
+    if (!window) {
+        return;
+    }
+    UrstaSettingsEntryOwner = controller;
+    if (!UrstaSettingsEntryButton) {
+        UrstaSettingsEntryButton = UrstaMakeIGSettingsEntryButton();
+    }
+    UIButton *button = UrstaSettingsEntryButton;
+    // Attach to the key window, not the SwiftUI hosting view: SwiftUI
+    // rebuilds its hierarchy on appear and can bury/remove foreign subviews,
+    // which is why the gear never showed on device. The window layer stays
+    // above the settings list; we remove it when settings disappears.
+    if (button.superview != window) {
+        [button removeFromSuperview];
+        [window addSubview:button];
+        UILayoutGuide *safeArea = window.safeAreaLayoutGuide;
+        [NSLayoutConstraint activateConstraints:@[
+            [button.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-16.0],
+            [button.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:56.0],
+        ]];
+        SPKLog(@"General", @"[Ursta] Added Ursta gear to window over Instagram settings (%@)", NSStringFromClass(controller.class));
+    }
+    [window bringSubviewToFront:button];
+    // SwiftUI may add overlay subviews right after appearance; re-assert.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (UrstaSettingsEntryOwner == controller && button.superview) {
+            [button.superview bringSubviewToFront:button];
+        }
+    });
 }
 
 static UIButton *UrstaMakeIGSettingsEntryButton(void) {
@@ -100,36 +173,6 @@ static UIButton *UrstaMakeIGSettingsEntryButton(void) {
     return button;
 }
 
-static void UrstaEnsureIGSettingsEntryButton(UIViewController *controller) {
-    if (!UrstaIsInstagramSettingsController(controller)) {
-        return;
-    }
-
-    UIButton *button = objc_getAssociatedObject(controller, kUrstaIGSettingsEntryButtonAssocKey);
-    if (![SPKUtils getBoolPref:kUrstaIGSettingsEntryKey]) {
-        [button removeFromSuperview];
-        objc_setAssociatedObject(controller, kUrstaIGSettingsEntryButtonAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        return;
-    }
-
-    if (!button) {
-        button = UrstaMakeIGSettingsEntryButton();
-        objc_setAssociatedObject(controller, kUrstaIGSettingsEntryButtonAssocKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (button.superview != controller.view) {
-        [button removeFromSuperview];
-        [controller.view addSubview:button];
-        UILayoutGuide *safeArea = controller.view.safeAreaLayoutGuide;
-        [NSLayoutConstraint activateConstraints:@[
-            [button.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-16.0],
-            [button.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:56.0],
-        ]];
-        SPKLog(@"General", @"[Ursta] Added Ursta button inside Instagram settings (%@)", NSStringFromClass(controller.class));
-    }
-    // SwiftUI adds its own subviews around appearance; stay on top.
-    [controller.view bringSubviewToFront:button];
-}
-
 %group UrstaIGSettingsEntryHooks
 
 %hook UIViewController
@@ -142,6 +185,13 @@ static void UrstaEnsureIGSettingsEntryButton(UIViewController *controller) {
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     UrstaEnsureIGSettingsEntryButton(self);
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    %orig;
+    if (UrstaSettingsEntryOwner == self) {
+        UrstaRemoveIGSettingsEntryButton();
+    }
 }
 
 %end

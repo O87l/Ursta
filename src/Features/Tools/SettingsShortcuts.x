@@ -411,6 +411,54 @@ SPKFireShortcutHaptic();
 }
 %end
 
+
+// IG 458's floating tab bar may not use IGTabBarButton instances for its
+// visible buttons, so the IGTabBarButton layout hook alone can miss Home.
+// Walk the tab bar's descendants and attach to any view whose accessibility
+// identifier/label identifies the settings-host tab.
+static void SPKAttachSettingsLongPressInView(UIView *view, NSInteger depth, NSString *settingsHost) {
+    if (!view || depth > 6 || !settingsHost)
+        return;
+    if (settingsHost &&
+        SPKTabButtonMatchesTarget(view.accessibilityIdentifier ?: @"",
+                                  view.accessibilityLabel ?: @"", settingsHost)) {
+        BOOL already = NO;
+        for (UIGestureRecognizer *g in view.gestureRecognizers) {
+            if (objc_getAssociatedObject(g, kSPKHomeTabSettingsLongPressAssocKey)) {
+                already = YES;
+                break;
+            }
+        }
+        if (!already) {
+            UILongPressGestureRecognizer *longPress =
+                [[UILongPressGestureRecognizer alloc] initWithTarget:[SPKSettingsShortcutTarget sharedTarget]
+                                                              action:@selector(handleProfileMoreLongPress:)];
+            longPress.minimumPressDuration = kSPKHomeTabLongPressDuration;
+            longPress.cancelsTouchesInView = YES;
+            [view addGestureRecognizer:longPress];
+            objc_setAssociatedObject(longPress, kSPKHomeTabSettingsLongPressAssocKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SPKLog(@"General", @"[Ursta] Home long-press attached to %@ id=%@",
+                   NSStringFromClass(view.class), view.accessibilityIdentifier);
+        }
+    }
+    for (UIView *sub in view.subviews) {
+        SPKAttachSettingsLongPressInView(sub, depth + 1, settingsHost);
+    }
+}
+
+%hook UITabBar
+- (void)layoutSubviews {
+    %orig;
+    SPKAttachSettingsLongPressInView(self, 0, SPKResolvedSettingsShortcutTabIdentifier());
+}
+- (void)didMoveToWindow {
+    %orig;
+    if (self.window) {
+        SPKAttachSettingsLongPressInView(self, 0, SPKResolvedSettingsShortcutTabIdentifier());
+    }
+}
+%end
+
 %hook IGDirectInboxNavigationHeaderView
 - (void)layoutSubviews {
     %orig;
