@@ -177,7 +177,7 @@ static void UrstaFakeLocationDeliverToDelegate(CLLocationManager *manager) {
             } else if ([delegate respondsToSelector:@selector(locationManager:didUpdateToLocation:fromLocation:)]) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-                [delegate locationManager:strongManager didUpdateToLocation:location fromLocation:nil];
+                [delegate locationManager:strongManager didUpdateToLocation:location fromLocation:location];
 #pragma clang diagnostic pop
             }
         } @catch (__unused NSException *exception) {
