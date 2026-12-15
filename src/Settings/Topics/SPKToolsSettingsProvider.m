@@ -190,15 +190,10 @@ static NSDictionary *SPKSettingsLockSection(void) {
         SPKSettingsLockSection(),
     ]];
 
-    // The TestFlight/Beta popup suppression is always active on release builds.
-    // On dev builds, we keep a toggle to allow disabling it for testing.
+    // The TestFlight/Beta popup suppression (receipt + version spoof) is
+    // always active — the expired beta base is unusable without it, so
+    // there is deliberately no toggle.
     NSMutableArray *instagramCells = [NSMutableArray array];
-#if SPK_DEV
-    [instagramCells addObject:SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"TOOLS_DIAGNOSTICS_DEV_HIDE_TESTFLIGHT_POPUP_TITLE")
-                                                      defaultsKey:@"tools_hide_testflight_popup"
-                                                  requiresRestart:YES],
-                                                 SPKL(@"TOOLS_INSTAGRAM_HIDE_TESTFLIGHT_POPUP_HELP"))];
-#endif
     [instagramCells addObject:SPKSettingWithHelp([SPKSetting switchCellWithTitle:SPKL(@"TOOLS_DIAGNOSTICS_FIX_DUPLICATE_NOTIFICATIONS_TITLE")
                                                       defaultsKey:@"tools_fix_duplicate_notifications"],
                                                  SPKL(@"TOOLS_INSTAGRAM_FIX_DUPLICATE_NOTIFICATIONS_HELP"))];
