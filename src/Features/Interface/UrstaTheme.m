@@ -1991,17 +1991,6 @@ UIImage *UrstaThemeBackgroundImageThumbnail(void) {
 }
 @end
 
-static UIViewController *UrstaThemeTopViewController(void) {
-    UIViewController *top = nil;
-    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-        if ([scene isKindOfClass:[UIWindowScene class]])
-            for (UIWindow *w in ((UIWindowScene *)scene).windows)
-                if (w.isKeyWindow) top = w.rootViewController;
-    }
-    while (top.presentedViewController) top = top.presentedViewController;
-    return top;
-}
-
 void UrstaThemePickColorForKey(NSString *prefKey, BOOL selectsCustomPreset) {
     UIColorPickerViewController *picker = [[UIColorPickerViewController alloc] init];
     picker.supportsAlpha = NO;
