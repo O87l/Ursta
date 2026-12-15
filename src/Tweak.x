@@ -274,20 +274,19 @@ static const void *kSPKFlexThreeFingerGestureKey = &kSPKFlexThreeFingerGestureKe
 }
 %end
 
+// Never return nil from these inits: IG 458 thread/visual controllers store
+// the observer/logger in non-optional (Swift) properties, so a nil init traps
+// on entering any DM. Suppression happens in the delegate/didDetect hooks
+// below, which swallow the callbacks instead.
 %hook IGDirectVisualMessageScreenshotSafetyLogger
 - (id)initWithUserSession:(id)arg1 entryPoint:(NSInteger)arg2 {
-    if ([SPKUtils getBoolPref:@"msgs_disable_screenshot_detection"]) {
-        SPKLog(@"General", @"[Sparkle] Disable visual message screenshot safety logger");
-        return nil;
-    }
-
     return %orig;
 }
 %end
 
 %hook IGScreenshotObserver
 - (id)initForController:(id)arg1 {
-    NONVOID_HANDLESCREENSHOT(%orig);
+    return %orig;
 }
 %end
 

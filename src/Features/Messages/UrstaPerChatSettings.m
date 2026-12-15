@@ -68,7 +68,7 @@ static NSString *UrstaPerChatCachedKey;
 }
 
 + (NSDictionary *)entryForThreadId:(NSString *)threadId {
-    if (threadId.length == 0)
+    if (![threadId isKindOfClass:[NSString class]] || threadId.length == 0)
         return nil;
     return [self allEntries][threadId];
 }
@@ -111,10 +111,17 @@ static NSString *UrstaPerChatCachedKey;
     [self saveAllEntries:[all copy]];
 }
 
+// Stored/imported entries are untrusted JSON: a non-string value (number,
+// bool) would crash isEqualToString: with an unrecognized selector on the
+// seen/typing hot paths. Only strings count as overrides.
+static NSString *UrstaPerChatStringValue(id value) {
+    return [value isKindOfClass:[NSString class]] ? value : nil;
+}
+
 + (BOOL)hasSeenOverride {
     for (NSDictionary *entry in [self allEntries].allValues) {
-        if ([entry[kUrstaPerChatSeenField] isEqualToString:kUrstaPerChatSeenManual]
-            || [entry[kUrstaPerChatGhostField] isEqualToString:kUrstaPerChatGhostOn])
+        if ([UrstaPerChatStringValue(entry[kUrstaPerChatSeenField]) isEqualToString:kUrstaPerChatSeenManual]
+            || [UrstaPerChatStringValue(entry[kUrstaPerChatGhostField]) isEqualToString:kUrstaPerChatGhostOn])
             return YES;
     }
     return NO;
@@ -122,12 +129,12 @@ static NSString *UrstaPerChatCachedKey;
 
 + (BOOL)typingHiddenForThreadId:(NSString *)threadId {
     NSDictionary *entry = [self entryForThreadId:threadId];
-    NSString *typing = entry[kUrstaPerChatTypingField];
+    NSString *typing = UrstaPerChatStringValue(entry[kUrstaPerChatTypingField]);
     if ([typing isEqualToString:kUrstaPerChatTypingHide])
         return YES;
     if ([typing isEqualToString:kUrstaPerChatTypingShow])
         return NO;
-    NSString *ghost = entry[kUrstaPerChatGhostField];
+    NSString *ghost = UrstaPerChatStringValue(entry[kUrstaPerChatGhostField]);
     if ([ghost isEqualToString:kUrstaPerChatGhostOn])
         return YES;
     if ([ghost isEqualToString:kUrstaPerChatGhostOff])
@@ -137,12 +144,12 @@ static NSString *UrstaPerChatCachedKey;
 
 + (NSNumber *)manualSeenOverrideForThreadId:(NSString *)threadId {
     NSDictionary *entry = [self entryForThreadId:threadId];
-    NSString *seen = entry[kUrstaPerChatSeenField];
+    NSString *seen = UrstaPerChatStringValue(entry[kUrstaPerChatSeenField]);
     if ([seen isEqualToString:kUrstaPerChatSeenManual])
         return @YES;
     if ([seen isEqualToString:kUrstaPerChatSeenAuto])
         return @NO;
-    NSString *ghost = entry[kUrstaPerChatGhostField];
+    NSString *ghost = UrstaPerChatStringValue(entry[kUrstaPerChatGhostField]);
     if ([ghost isEqualToString:kUrstaPerChatGhostOn])
         return @YES;
     if ([ghost isEqualToString:kUrstaPerChatGhostOff])
@@ -158,17 +165,17 @@ static NSString *UrstaPerChatSummaryForEntry(NSDictionary *entry) {
     if (![entry isKindOfClass:[NSDictionary class]])
         return SPKL(@"URSTA_PER_CHAT_SUMMARY_INHERIT");
     NSMutableArray<NSString *> *parts = [NSMutableArray array];
-    NSString *ghost = entry[kUrstaPerChatGhostField];
+    NSString *ghost = UrstaPerChatStringValue(entry[kUrstaPerChatGhostField]);
     if ([ghost isEqualToString:kUrstaPerChatGhostOn])
         [parts addObject:SPKL(@"URSTA_PER_CHAT_GHOST_ON_LABEL")];
     else if ([ghost isEqualToString:kUrstaPerChatGhostOff])
         [parts addObject:SPKL(@"URSTA_PER_CHAT_GHOST_OFF_LABEL")];
-    NSString *typing = entry[kUrstaPerChatTypingField];
+    NSString *typing = UrstaPerChatStringValue(entry[kUrstaPerChatTypingField]);
     if ([typing isEqualToString:kUrstaPerChatTypingHide])
         [parts addObject:SPKL(@"URSTA_PER_CHAT_TYPING_HIDE_LABEL")];
     else if ([typing isEqualToString:kUrstaPerChatTypingShow])
         [parts addObject:SPKL(@"URSTA_PER_CHAT_TYPING_SHOW_LABEL")];
-    NSString *seen = entry[kUrstaPerChatSeenField];
+    NSString *seen = UrstaPerChatStringValue(entry[kUrstaPerChatSeenField]);
     if ([seen isEqualToString:kUrstaPerChatSeenManual])
         [parts addObject:SPKL(@"URSTA_PER_CHAT_SEEN_MANUAL_LABEL")];
     else if ([seen isEqualToString:kUrstaPerChatSeenAuto])

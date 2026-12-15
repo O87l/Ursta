@@ -13,7 +13,10 @@ static NSString *SPKTypingThreadId(id key, id metadata) {
             continue;
         if ([candidate isKindOfClass:[NSString class]] && [(NSString *)candidate length] > 0)
             return candidate;
-        for (NSString *selectorName in @[ @"threadId", @"threadID", @"thread_id", @"identifier", @"id" ]) {
+        // Only unambiguous thread-id keys: @"identifier"/@"id" on a thread
+        // key/metadata can resolve to a user id and match the wrong
+        // per-chat entry.
+        for (NSString *selectorName in @[ @"threadId", @"threadID", @"thread_id" ]) {
             SEL selector = NSSelectorFromString(selectorName);
             if (![candidate respondsToSelector:selector])
                 continue;
@@ -29,11 +32,11 @@ static NSString *SPKTypingThreadId(id key, id metadata) {
             } @catch (__unused NSException *exception) {
             }
         }
-        // Last resort per candidate: the shared resolver (which itself falls
-        // back to the active thread, where typing normally originates).
-        SPKDirectThreadContext *context = SPKDirectThreadContextFromSource(candidate);
-        if (context.threadId.length > 0)
-            return context.threadId;
+        // No full object-graph walk here: this runs on every outgoing
+        // typing update (including the one fired when a thread opens) and
+        // probing delegate/dataSource/viewModel on arbitrary IG objects is
+        // exactly the kind of reflective walk that traps on a new build.
+        // The active-thread fallback below covers typing from the open chat.
     }
     return SPKDirectActiveThreadContext().threadId;
 }
@@ -44,8 +47,12 @@ static NSString *SPKTypingThreadId(id key, id metadata) {
 - (void)updateOutgoingStatusIsActive:(_Bool)active threadKey:(id)key threadMetadata:(id)metadata typingStatusType:(long long)type {
     // Per-chat override first, global `msgs_disable_typing` otherwise; the
     // store owns that precedence.
-    if ([UrstaPerChatSettingsStore typingHiddenForThreadId:SPKTypingThreadId(key, metadata)])
-        return;
+    @try {
+        if ([UrstaPerChatSettingsStore typingHiddenForThreadId:SPKTypingThreadId(key, metadata)])
+            return;
+    } @catch (__unused NSException *exception) {
+        // Resolution must never break (or crash) the typing update itself.
+    }
 
     return %orig(active, key, metadata, type);
 }

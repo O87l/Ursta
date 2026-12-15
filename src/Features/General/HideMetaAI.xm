@@ -56,8 +56,9 @@ static inline BOOL SPKHideMetaAIGlobal(void) {
 - (id)initWithGenAIBots:(id)arg1 lastFetchedTimestamp:(id)arg2 {
     if (SPKHideMetaAIDirect()) {
         SPKLog(@"General", @"[Sparkle] Hiding meta ai: direct recipient ai agents");
-
-        return nil;
+        // Empty result, never a nil init (callers may collect it).
+        if ([arg1 isKindOfClass:[NSArray class]])
+            return %orig(@[], arg2);
     }
 
     return %orig;
@@ -320,7 +321,7 @@ return [config copy];
         if (SPKHideMetaAIDirect()) {
 
             if (
-                [obj isKindOfClass:%c(IGDirectThreadThemePickerOption)] && [[obj valueForKey:@"themeId"] isEqualToString:@"direct_ai_theme_creation"]) {
+                [obj isKindOfClass:%c(IGDirectThreadThemePickerOption)] && [SPKSafeValue(obj, @"themeId") isEqual:@"direct_ai_theme_creation"]) {
                 SPKLog(@"General", @"[Sparkle] Hiding meta ai: AI generated DM channel themes");
 
                 shouldHide = YES;
@@ -340,10 +341,10 @@ return [config copy];
 // "Click to summarize" pill under DM navigation bar
 %hook IGDirectThreadViewMetaAISummaryFeatureController
 - (id)initWithUserSession:(id)arg1 mutableStateProvider:(id)arg2 threadViewControllerFeatureDelegate:(id)arg3 presentingViewController:(id)arg4 {
-    if (SPKHideMetaAIDirect()) {
-        return nil;
-    }
-
+    // Never nil: the thread VC collects feature controllers into an array /
+    // non-optional storage on every DM open, so a nil init crashes entering
+    // any chat (same class as the comments carousel nil-init). The summary
+    // pill may show; that beats crashing the thread.
     return %orig(arg1, arg2, arg3, arg4);
 }
 %end

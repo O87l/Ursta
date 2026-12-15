@@ -1168,33 +1168,42 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
         return;
     }
 
-    NSString *ownerPk = spkOwningPkFromApplicator(self);
-    if (logOn && ownerPk.length)
-        spkDMCaptureRetryPendingRemovals(self, ownerPk);
+    NSString *ownerPk = nil;
     NSMutableSet *preserved = NSMutableSet.set;
     NSMutableSet *detected = NSMutableSet.set;
     NSMutableArray<NSDictionary *> *previews = NSMutableArray.array;
+    @try {
+        ownerPk = spkOwningPkFromApplicator(self);
+        if (logOn && ownerPk.length)
+            spkDMCaptureRetryPendingRemovals(self, ownerPk);
 
-    // Reaction previews accumulate into a global during processing; reset so we
-    // only fire toasts for this pass.
-    spkPendingReactionPreviews = NSMutableArray.array;
+        // Reaction previews accumulate into a global during processing; reset so we
+        // only fire toasts for this pass.
+        spkPendingReactionPreviews = NSMutableArray.array;
 
-    if (ownerPk.length && [updates isKindOfClass:NSArray.class]) {
-        for (id update in (NSArray *)updates) {
-            NSSet *set = spkProcessCacheUpdate(update, ownerPk, self, detected, previews);
-            if (set.count)
-                [preserved unionSet:set];
+        if (ownerPk.length && [updates isKindOfClass:NSArray.class]) {
+            for (id update in (NSArray *)updates) {
+                NSSet *set = spkProcessCacheUpdate(update, ownerPk, self, detected, previews);
+                if (set.count)
+                    [preserved unionSet:set];
+            }
         }
+
+        if (preserved.count)
+            spkSavePreservedIds();
+    } @catch (__unused NSException *exception) {
+        // Reflective processing of IG update objects must never take down
+        // thread sync/open; the original applicator still runs below.
     }
 
-    if (preserved.count)
-        spkSavePreservedIds();
-
     invokeOriginal();
-    if (activityOn && ownerPk.length)
-        SPKPresenceHandleDirectThreadUpdates(self, updates, ownerPk);
-    if (logOn && ownerPk.length)
-        spkDMCaptureRetryPendingRemovals(self, ownerPk);
+    @try {
+        if (activityOn && ownerPk.length)
+            SPKPresenceHandleDirectThreadUpdates(self, updates, ownerPk);
+        if (logOn && ownerPk.length)
+            spkDMCaptureRetryPendingRemovals(self, ownerPk);
+    } @catch (__unused NSException *exception) {
+    }
 
     NSArray<NSDictionary *> *reactionPreviews = spkPendingReactionPreviews.count ? [spkPendingReactionPreviews copy] : nil;
     spkPendingReactionPreviews = nil;
@@ -1522,7 +1531,10 @@ static void new_configureCell(id self, SEL _cmd, id vm, id ringSpec, id launcher
         }
     }
 
-    spkUpdateCellIndicator(self);
+    @try {
+        spkUpdateCellIndicator(self);
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 static void (*orig_cellLayoutSubviews)(id, SEL);

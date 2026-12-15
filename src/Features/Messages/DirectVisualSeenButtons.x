@@ -585,10 +585,13 @@ static void SPKInstallDirectSeenButton(UIViewController *controller) {
     SPK_PERF_SCOPE(@"DirectVisualSeenButtons.viewDidLayoutSubviews");
     if (!SPKDirectSeenHooksNeeded())
         return;
-    UIView *inputView = SPKDirectInputViewFromController((UIViewController *)self);
-    SPKEnsureDirectVisualInputAlphaObserver((UIViewController *)self);
-    SPKInstallDirectSeenButton((UIViewController *)self);
-    SPKUpdateDirectVisualButtonsAlpha((UIViewController *)self, inputView ? inputView.alpha : 1.0);
+    @try {
+        UIView *inputView = SPKDirectInputViewFromController((UIViewController *)self);
+        SPKEnsureDirectVisualInputAlphaObserver((UIViewController *)self);
+        SPKInstallDirectSeenButton((UIViewController *)self);
+        SPKUpdateDirectVisualButtonsAlpha((UIViewController *)self, inputView ? inputView.alpha : 1.0);
+    } @catch (__unused NSException *exception) {
+    }
     __weak UIViewController *weakController = (UIViewController *)self;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *strongController = weakController;

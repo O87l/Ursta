@@ -1237,6 +1237,10 @@ static void SPKReconcileThreadSeenPlacement(UIViewController *controller) {
 
 %hook IGTallNavigationBarView
 - (void)setRightBarButtonItems:(NSArray<UIBarButtonItem *> *)items {
+    if (![items isKindOfClass:[NSArray class]]) {
+        %orig(items);
+        return;
+    }
     NSMutableArray *new_items = [[items filteredArrayUsingPredicate:
                                             [NSPredicate predicateWithBlock:^BOOL(UIBarButtonItem *value, NSDictionary *_) {
                                                 if ([value.accessibilityIdentifier isEqualToString:@"spk-seen-btn"]) {
@@ -1291,14 +1295,22 @@ if ([nearestVC isKindOfClass:%c(IGDirectThreadViewController)]) {
     %orig;
     if (!SPKDirectSeenHooksNeeded())
         return;
-    SPKDirectRememberActiveThreadContextForController(self, @"viewWillAppear");
+    // Context resolution walks IG's thread object graph; it must never
+    // crash entering the chat.
+    @try {
+        SPKDirectRememberActiveThreadContextForController(self, @"viewWillAppear");
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     if (!SPKDirectSeenHooksNeeded())
         return;
-    SPKDirectRememberActiveThreadContextForController(self, @"viewDidAppear");
+    @try {
+        SPKDirectRememberActiveThreadContextForController(self, @"viewDidAppear");
+    } @catch (__unused NSException *exception) {
+    }
     // Track the open thread regardless of placement so a live placement change
     // from the settings sheet can reconcile it (the top→bottom case needs this
     // even though no bubble exists yet).
@@ -1444,13 +1456,16 @@ if (SPKMarkDirectThreadMessagesAsSeen(self)) {
 // Messages seen logic
 %hook IGDirectThreadViewListAdapterDataSource
 - (BOOL)shouldUpdateLastSeenMessage {
-    if (!SPKDirectManualSeenRulesEnabled())
+    if (!SPKDirectManualSeenRulesEnabled() && ![UrstaPerChatSettingsStore hasSeenOverride])
         return %orig;
-    if (SPKDirectManualSeenAppliesToSource(self)) {
-        if (kSPKSeenAutoBypassCount > 0) {
-            return %orig;
+    @try {
+        if (SPKDirectManualSeenAppliesToSource(self)) {
+            if (kSPKSeenAutoBypassCount > 0) {
+                return %orig;
+            }
+            return false;
         }
-        return false;
+    } @catch (__unused NSException *exception) {
     }
 
     return %orig;
@@ -1459,13 +1474,16 @@ if (SPKMarkDirectThreadMessagesAsSeen(self)) {
 
 %hook IGDirectMessageListViewController
 - (BOOL)messageListDataSourceShouldUpdateSeenState:(id)arg1 {
-    if (!SPKDirectManualSeenRulesEnabled())
+    if (!SPKDirectManualSeenRulesEnabled() && ![UrstaPerChatSettingsStore hasSeenOverride])
         return %orig;
-    if (SPKDirectManualSeenAppliesToSource(self)) {
-        if (kSPKSeenAutoBypassCount > 0) {
-            return %orig;
+    @try {
+        if (SPKDirectManualSeenAppliesToSource(self)) {
+            if (kSPKSeenAutoBypassCount > 0) {
+                return %orig;
+            }
+            return false;
         }
-        return false;
+    } @catch (__unused NSException *exception) {
     }
 
     return %orig;

@@ -152,15 +152,24 @@ static void SPKPresenceHandleTypingStore(id store,
 
 - (void)setThreadIdToTypingStatuses:(NSDictionary *)statuses {
     %orig;
-    SPKPresenceHandleTypingStore(statuses, nil, nil, @"store");
+    @try {
+        SPKPresenceHandleTypingStore(statuses, nil, nil, @"store");
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 - (id)updatedTypingStatusesForThreadId:(id)threadIDValue {
     id statuses = %orig;
     if (SPKPresenceNotificationsEnabled()) {
-        NSString *threadID = SPKStringFromValue(threadIDValue);
-        NSDictionary *store = self.threadIdToTypingStatuses;
-        SPKPresenceHandleTypingStore(store, threadID, statuses, @"thread");
+        @try {
+            NSString *threadID = SPKStringFromValue(threadIDValue);
+            // Header-declared property: if IG renamed it, a direct call is
+            // an unrecognized-selector crash on a typing update.
+            NSDictionary *store = [self respondsToSelector:@selector(threadIdToTypingStatuses)]
+                                      ? self.threadIdToTypingStatuses : nil;
+            SPKPresenceHandleTypingStore(store, threadID, statuses, @"thread");
+        } @catch (__unused NSException *exception) {
+        }
     }
     return statuses;
 }

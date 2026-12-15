@@ -1172,6 +1172,11 @@ id SPKPreferenceObjectForKey(NSString *key) {
 void SPKPreferenceSetObject(id value, NSString *key) {
     if (key.length == 0)
         return;
+    // setObject:nil throws; a nil value means clear the key.
+    if (value == nil) {
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:SPKEffectivePreferenceKey(key)];
+        return;
+    }
     [[NSUserDefaults standardUserDefaults] setObject:value forKey:SPKEffectivePreferenceKey(key)];
 }
 
@@ -2748,7 +2753,9 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
 }
 
 + (id)getIvarForObj:(id)obj name:(const char *)name {
-    if (!obj || !name)
+    // Class objects are not instances: object_getIvar against a Class reads
+    // instance-ivar offsets out of the class struct (garbage/segfault).
+    if (!obj || !name || object_isClass(obj))
         return nil;
     Ivar ivar = class_getInstanceVariable(object_getClass(obj), name);
     // object_getIvar on a non-object ivar reinterprets scalar/struct bits as a

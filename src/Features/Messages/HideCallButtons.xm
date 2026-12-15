@@ -13,6 +13,8 @@ static BOOL SPKShouldHideDirectCallButton(UIView *button) {
 }
 
 static BOOL SPKViewContainsHiddenDirectCallButton(UIView *rootView) {
+    if (!rootView)
+        return NO;
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:rootView];
     while (queue.count > 0) {
         UIView *view = queue.firstObject;

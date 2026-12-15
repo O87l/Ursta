@@ -56,6 +56,10 @@ static id SPKDirectObjectForSelector(id target, NSString *selectorName) {
     if (returnType == NULL)
         return nil;
 
+    // Reflective getters on IG objects can throw (KVO/unknown-key style
+    // failures, lazy-init asserts) -- on the thread-open seen path that
+    // exception would crash entering the chat. Swallow and report a miss.
+    @try {
     if (strcmp(returnType, "@") == 0) {
         return ((id (*)(id, SEL))objc_msgSend)(target, selector);
     }
@@ -82,6 +86,9 @@ static id SPKDirectObjectForSelector(id target, NSString *selectorName) {
         double val = ((double (*)(id, SEL))objc_msgSend)(target, selector);
         return @(val);
     }
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
 
     return nil;
 }
@@ -93,12 +100,16 @@ static NSString *SPKDirectStringFromValue(id value) {
         NSString *string = [(NSString *)value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         return string.length > 0 ? string : nil;
     }
-    if ([value respondsToSelector:@selector(stringValue)]) {
-        NSString *string = [[value stringValue] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        return string.length > 0 ? string : nil;
+    @try {
+        if ([value respondsToSelector:@selector(stringValue)]) {
+            NSString *string = [[value stringValue] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            return string.length > 0 ? string : nil;
+        }
+        NSString *description = [[value description] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        return description.length > 0 ? description : nil;
+    } @catch (__unused NSException *exception) {
+        return nil;
     }
-    NSString *description = [[value description] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    return description.length > 0 ? description : nil;
 }
 
 static NSString *SPKDirectFirstStringForSelectors(id target, NSArray<NSString *> *selectors) {
@@ -331,7 +342,9 @@ static id SPKDirectFindThreadMetadata(id object, NSUInteger depth, NSMutableSet<
 }
 
 static SPKDirectThreadContext *SPKDirectContextDirectlyFromObject(id object) {
-    if (!object)
+    // A Class object is not an instance: ivar reads against it walk an
+    // incompatible layout and can segfault (see SPKDirectFindThreadMetadata).
+    if (!object || object_isClass(object))
         return nil;
 
     id target = object;
@@ -1073,8 +1086,14 @@ static NSString *SPKDirectManualSeenListHelpText(BOOL manualSeenEnabled) {
 BOOL SPKDirectManualSeenAppliesToSource(id source) {
     // Per-chat override wins over the global switch and both lists. It needs
     // the thread id even when no list is populated, so resolve it first.
-    NSNumber *perChat = [UrstaPerChatSettingsStore
-        manualSeenOverrideForThreadId:SPKDirectFastThreadIdForSource(source)];
+    // This runs from shouldUpdateLastSeenMessage on thread open: a throw
+    // here crashes entering any DM, so resolution failure = no override.
+    NSNumber *perChat = nil;
+    @try {
+        perChat = [UrstaPerChatSettingsStore
+            manualSeenOverrideForThreadId:SPKDirectFastThreadIdForSource(source)];
+    } @catch (__unused NSException *exception) {
+    }
     if (perChat != nil)
         return perChat.boolValue;
 

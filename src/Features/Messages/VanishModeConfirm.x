@@ -17,11 +17,9 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
                            keyboardObserver:(id)arg3
                        enableHapticFeedback:(BOOL)arg4
                                 launcherSet:(id)arg5 {
-    if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up initializer (launcherSet)");
-        return nil;
-    }
-
+    // Never nil from init: the thread VC stores this manager on DM open;
+    // a nil init traps there. The swipe is blocked in the threshold
+    // handler below instead.
     return %orig;
 }
 
@@ -29,11 +27,6 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
                keyboardHiddenSwipeThreshold:(double)arg2
                            keyboardObserver:(id)arg3
                        enableHapticFeedback:(BOOL)arg4 {
-    if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up initializer");
-        return nil;
-    }
-
     return %orig;
 }
 %end
@@ -82,11 +75,8 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
 }
 
 - (id)bottomSwipeHandler {
-    if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up handler");
-        return nil;
-    }
-
+    // Never nil: callers may store/force-unwrap the handler while setting
+    // up the thread. Blocking happens in the threshold handler.
     return %orig;
 }
 

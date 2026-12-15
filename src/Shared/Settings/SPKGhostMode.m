@@ -62,7 +62,8 @@ static BOOL SPKGhostPrefBool(NSString *key) {
     // Raw reads, not getBoolPref:, so state transitions see the stored
     // values even while the master kill-switch overlay would report
     // registered defaults.
-    return [SPKPreferenceObjectForKey(key) boolValue];
+    id value = SPKPreferenceObjectForKey(key);
+    return [value respondsToSelector:@selector(boolValue)] ? [value boolValue] : NO;
 }
 
 static NSDictionary *SPKGhostSnapshot(void) {
@@ -255,7 +256,9 @@ void SPKGhostModeEvaluateSchedule(void) {
     }
 
     if (SPKGhostDateInWindow(now)) {
-        NSTimeInterval overrideUntil = [SPKPreferenceObjectForKey(kSPKGhostScheduleOverrideUntilKey) doubleValue];
+        id overrideValue = SPKPreferenceObjectForKey(kSPKGhostScheduleOverrideUntilKey);
+        NSTimeInterval overrideUntil = [overrideValue respondsToSelector:@selector(doubleValue)]
+                                           ? [overrideValue doubleValue] : 0;
         if (!ghostOn && now.timeIntervalSince1970 >= overrideUntil) {
             SPKGhostTurnOn();
             SPKPreferenceSetObject(@YES, SPKGhostModeEnabledKey);

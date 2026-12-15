@@ -89,7 +89,8 @@ static NSDate *SPKLastActiveDateForTitleView(IGDirectLeftAlignedTitleView *title
         id delegate = [titleView delegate];
         if (delegate) {
             Ivar spIvar = class_getInstanceVariable([delegate class], "_stateProvider");
-            if (spIvar) {
+            const char *spType = spIvar ? ivar_getTypeEncoding(spIvar) : NULL;
+            if (spIvar && spType && spType[0] == '@') {
                 id stateProvider = object_getIvar(delegate, spIvar);
                 SEL vmSel = NSSelectorFromString(@"viewModel");
                 if ([stateProvider respondsToSelector:vmSel]) {
@@ -161,7 +162,8 @@ static void SPKRewriteLastActiveSubtitle(IGDirectLeftAlignedTitleView *titleView
         // IG reads the subtitle text once before our overwrite lands, so mirror
         // it straight onto the label too.
         Ivar labelIvar = class_getInstanceVariable([titleView class], "_subtitleLabel");
-        if (labelIvar) {
+        const char *labelType = labelIvar ? ivar_getTypeEncoding(labelIvar) : NULL;
+        if (labelIvar && labelType && labelType[0] == '@') {
             UILabel *label = object_getIvar(titleView, labelIvar);
             if ([label isKindOfClass:[UILabel class]])
                 label.attributedText = replacement;
