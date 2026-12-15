@@ -583,8 +583,13 @@ static void SPKInstallFeedActionButton(UIView *barView) {
     // signature short-circuit for the genuinely-unchanged case.
     id barMedia = SPKFeedBarMediaSignal(barView);
     id lastConfiguredMedia = objc_getAssociatedObject(button, kSPKFeedConfiguredMediaAssocKey);
-    if (button && SPKFeedActionFrameMatches(button, expectedFrame) && barMedia == lastConfiguredMedia)
+    if (button && SPKFeedActionFrameMatches(button, expectedFrame) && barMedia == lastConfiguredMedia) {
+        // Keep the glass-circle download style even when a config-change
+        // reconfigure reset the glyph outside this installer.
+        if (!button.hidden)
+            SPKApplyGlassDownloadButtonStyle(button);
         return;
+    }
 
     button = SPKActionButtonWithTag(barView, kSPKFeedActionButtonTag);
     button.translatesAutoresizingMaskIntoConstraints = YES;
@@ -595,6 +600,7 @@ static void SPKInstallFeedActionButton(UIView *barView) {
 
     button.frame = expectedFrame;
     SPKApplyButtonStyle(button, SPKActionButtonSourceFeed);
+    SPKApplyGlassDownloadButtonStyle(button);
 }
 
 static BOOL SPKFeedViewIsNearbyMediaContainer(UIView *candidate, UIView *sourceView) {

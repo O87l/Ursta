@@ -2406,6 +2406,18 @@ static BOOL SPKIsActionVisible(SPKActionButtonContext *context,
         return YES;
     }
 
+    // Repost and topic settings need no resolved media (repost drives the
+    // UFI's own handler; settings just opens a page). They must stay
+    // visible even when media resolution fails — gating them on entries
+    // made visibleActions == 0 on IG 458 reels, which hid the whole
+    // action/download button from the rail.
+    if ([identifier isEqualToString:kSPKActionRepost]) {
+        return context.repostHandler != nil;
+    }
+    if ([identifier isEqualToString:kSPKActionOpenTopicSettings]) {
+        return SPKResolvedSettingsTitleForContext(context).length > 0;
+    }
+
     if (entries.count == 0)
         return NO;
 
@@ -2470,12 +2482,8 @@ static BOOL SPKIsActionVisible(SPKActionButtonContext *context,
     if ([identifier isEqualToString:kSPKActionCopyCaption]) {
         return context.captionResolver != nil && [context.captionResolver(context, media, entries, idx) length] > 0;
     }
-    if ([identifier isEqualToString:kSPKActionOpenTopicSettings]) {
-        return SPKResolvedSettingsTitleForContext(context).length > 0;
-    }
-    if ([identifier isEqualToString:kSPKActionRepost]) {
-        return context.repostHandler != nil;
-    }
+    // kSPKActionOpenTopicSettings / kSPKActionRepost handled above the
+    // entries gate (they need no resolved media).
     if (SPKIsBulkChildActionIdentifier(identifier)) {
         id bulkMedia = SPKResolveBulkMediaForContext(context);
         NSArray<SPKResolvedMediaEntry *> *bulkEntries = SPKDownloadableEntries(SPKEntriesFromMedia(bulkMedia));
@@ -3680,6 +3688,48 @@ void SPKApplyButtonStyle(UIButton *button, SPKActionButtonSource source) {
             button.layer.shadowRadius = 2.0;
             button.layer.shadowOffset = CGSizeMake(0.0, 2.0);
         }
+    }
+}
+
+// ابو العبد (2026-12-15): no sparkle/star glyph anywhere — the
+// action/download button is a glass circle with a white download arrow.
+// Applied by the reels/feed installers after SPKConfigureActionButton +
+// SPKApplyButtonStyle (both reset bubble/tint/icon), and re-applied on
+// their layout passes so a config-change reconfigure can't bring the old
+// glyph back. Idempotent and cheap: the blur effect view is created once
+// by SPKChromeButton and the arrow image is cached.
+void SPKApplyGlassDownloadButtonStyle(UIButton *button) {
+    if (!button)
+        return;
+    static UIImage *arrowImage;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        UIImageSymbolConfiguration *config =
+            [UIImageSymbolConfiguration configurationWithPointSize:19.0 weight:UIImageSymbolWeightSemibold];
+        UIImage *icon = [UIImage systemImageNamed:@"arrow.down" withConfiguration:config];
+        arrowImage = [icon imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    });
+
+    CGFloat diameter = MAX(CGRectGetWidth(button.bounds), CGRectGetHeight(button.bounds));
+    button.layer.cornerRadius = diameter > 1.0 ? diameter / 2.0 : 22.0;
+    button.layer.borderWidth = 0.5;
+    button.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
+    button.clipsToBounds = NO;
+    button.tintColor = [UIColor whiteColor];
+
+    if ([button isKindOfClass:[SPKChromeButton class]]) {
+        SPKChromeButton *chromeButton = (SPKChromeButton *)button;
+        chromeButton.bubbleColor = [UIColor colorWithWhite:0.0 alpha:0.28];
+        if (!chromeButton.bubbleEffect)
+            chromeButton.bubbleEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
+        chromeButton.iconTint = [UIColor whiteColor];
+        if (chromeButton.iconView.image != arrowImage)
+            chromeButton.iconView.image = arrowImage;
+        chromeButton.iconView.tintColor = [UIColor whiteColor];
+        chromeButton.iconView.contentMode = UIViewContentModeCenter;
+    } else if ([button imageForState:UIControlStateNormal] != arrowImage) {
+        [button setImage:arrowImage forState:UIControlStateNormal];
+        button.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.28];
     }
 }
 

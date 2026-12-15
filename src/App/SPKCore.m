@@ -445,13 +445,15 @@ static void SPKCoreMigrateHideRecentSearchesPreference(void) {
 }
 
 
-/// One-time (2.7.1): ابو العبد reported reels repost + download/action
-/// buttons missing. Defaults were already on, so a stored per-account
-/// value must be keeping them off. Force them present once; he can turn
-/// them off again in settings afterwards and it will stick.
+/// One-time (2.7.1, re-run as v2): ابو العبد reported reels repost +
+/// download/action buttons missing, and they were still missing after
+/// 2.7.1 — the real causes were dead hooks / configure hiding the button
+/// (fixed in HideRepostButton.xm / ReelsActionButton.xm), but force the
+/// prefs present once more in case a stored per-account value also kept
+/// them off. He can turn them off again in settings afterwards.
 static void SPKCoreMigrateReelsButtonsVisible(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    static NSString *const migratedKey = @"ursta_reels_buttons_visible_migrated";
+    static NSString *const migratedKey = @"ursta_reels_buttons_visible_migrated_v2";
     if ([defaults boolForKey:migratedKey])
         return;
     NSDictionary<NSString *, NSNumber *> *forced = @{

@@ -18,60 +18,10 @@ static const void *kSPKReelsActionButtonCarouselIndexKey = &kSPKReelsActionButto
 static CGFloat const kSPKReelsActionButtonSize = 44.0;
 static CGFloat const kSPKReelsActionButtonBottomOffset = -5.0;
 
-// Instagram changes the native reel-UFI tint when the current media enters or
-// leaves HDR/EDR. Reuse that tint instead of pinning Sparkle's icon to white.
-static UIColor *SPKReelsNativeUFIColor(UIView *verticalUFIView) {
-    if (!verticalUFIView)
-        return UIColor.whiteColor;
+// Defined in HideRepostButton.xm: keeps the native repost icon visible or
+// injects our own when IG never created it (count-without-icon defect).
+extern "C" void SPKUrstaEnsureReelsRepostRail(UIView *ufi);
 
-    id likeButton = nil;
-    SEL selector = @selector(ufiLikeButton);
-    if ([verticalUFIView respondsToSelector:selector]) {
-        likeButton = ((id (*)(id, SEL))objc_msgSend)(verticalUFIView, selector);
-    }
-
-    if (![likeButton isKindOfClass:[UIButton class]])
-        return UIColor.whiteColor;
-
-    UIButton *like = (UIButton *)likeButton;
-    UIColor *tint = like.imageView.tintColor ?: like.tintColor;
-    return tint ?: UIColor.whiteColor;
-}
-
-static void SPKApplyReelsNativeUFIColor(UIButton *button, UIColor *color) {
-    if (![button isKindOfClass:[UIButton class]])
-        return;
-
-    color = color ?: UIColor.whiteColor;
-    // Instagram's UFI icon is EDR-capable. Sparkle's icon is nested inside
-    // SPKChromeCanvas, so opt the custom layers into the same compositing path.
-    SPKChromeEnableExtendedDynamicRangeContent(button);
-    button.tintAdjustmentMode = UIViewTintAdjustmentModeNormal;
-    button.tintColor = color;
-
-    UIImageView *buttonImageView = button.imageView;
-    if (buttonImageView) {
-
-        buttonImageView.tintAdjustmentMode = UIViewTintAdjustmentModeNormal;
-        buttonImageView.tintColor = color;
-        UIImage *image = buttonImageView.image;
-        if (image && image.renderingMode != UIImageRenderingModeAlwaysTemplate)
-            buttonImageView.image = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    }
-
-    // Sparkle action buttons use a private icon view so bundled Instagram icons
-    // and SF Symbols share the same chrome. Keep that path in sync as well.
-    if ([button isKindOfClass:[SPKChromeButton class]]) {
-        SPKChromeButton *chromeButton = (SPKChromeButton *)button;
-        chromeButton.iconTint = color;
-
-        chromeButton.iconView.tintAdjustmentMode = UIViewTintAdjustmentModeNormal;
-        chromeButton.iconView.tintColor = color;
-        UIImage *image = chromeButton.iconView.image;
-        if (image && image.renderingMode != UIImageRenderingModeAlwaysTemplate)
-            chromeButton.iconView.image = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    }
-}
 
 // MARK: - View hierarchy helpers
 
@@ -430,20 +380,50 @@ static BOOL SPKReelsActionButtonLayoutIsCurrent(UIButton *button) {
 
 // MARK: - Installer (with media-change gate — Layer 1)
 
+// Last-resort menu when SPKConfigureActionButton hid the button
+// (visibleActions == 0: every action disabled/unassigned in the stored
+// config, or media resolution failing on this IG build). ابو العبد wants
+// the download button on the rail by default, so the button stays visible
+// with the core actions wired to the same engine; a later configure pass
+// with visible actions replaces this menu wholesale.
+static void SPKReelsActionButtonApplyFallbackMenu(UIButton *button, UIView *verticalUFIView) {
+    NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
+    for (NSString *identifier in @[ kSPKActionDownloadLibrary, kSPKActionDownloadShare,
+                                    kSPKActionCopyDownloadLink, kSPKActionRepost,
+                                    kSPKActionOpenTopicSettings ]) {
+        __weak UIView *weakUFI = verticalUFIView;
+        UIAction *action = [UIAction actionWithTitle:SPKActionButtonTitleForIdentifier(identifier) ?: identifier
+                                               image:SPKActionButtonMenuIconForIdentifier(identifier, 22.0)
+                                          identifier:nil
+                                             handler:^(__unused UIAction *menuAction) {
+                                                 UIView *ufi = weakUFI;
+                                                 if (ufi)
+                                                     SPKExecuteActionIdentifier(identifier,
+                                                                                SPKReelsActionContext(ufi), NO);
+                                             }];
+        [elements addObject:action];
+    }
+    button.menu = [UIMenu menuWithTitle:@"" children:elements];
+    button.showsMenuAsPrimaryAction = YES;
+}
+
 void SPKInstallReelsActionButton(UIView *verticalUFIView) {
     if (!verticalUFIView)
         return;
 
     UIButton *button = (UIButton *)[verticalUFIView viewWithTag:kSPKReelsActionButtonTag];
+    if (![button isKindOfClass:[UIButton class]])
+        button = nil;
     if (![SPKUtils getBoolPref:@"reels_action_btn"]) {
         [button removeFromSuperview];
         return;
     }
 
-    // This must run before the layout/media early return: HDR/EDR changes can
-    // update Instagram's like tint without changing the reel or our constraints.
-    if (button)
-        SPKApplyReelsNativeUFIColor(button, SPKReelsNativeUFIColor(verticalUFIView));
+    // Glass-circle download style must survive the layout/media early
+    // return: a config-change reconfigure (outside this installer) resets
+    // bubble/tint/icon without changing the reel or our constraints.
+    if (button && !button.hidden)
+        SPKApplyGlassDownloadButtonStyle(button);
 
     // Resolve current media to detect whether we need to reconfigure
     id currentMedia = SPKReelsMediaProvider(verticalUFIView);
@@ -465,8 +445,15 @@ void SPKInstallReelsActionButton(UIView *verticalUFIView) {
     objc_setAssociatedObject(button, kSPKReelsActionButtonMediaKey, currentMedia, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(button, kSPKReelsActionButtonCarouselIndexKey, @(currentCarouselIdx), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    if (button.hidden)
-        return;
+    // Never bail on hidden: that left the button frameless and invisible
+    // for good when configure found no visible actions (IG 458 defect).
+    // Force it visible with the fallback menu; constraints are installed
+    // either way so the next configure pass starts from a laid-out button.
+    if (button.hidden) {
+        SPKReelsActionButtonApplyFallbackMenu(button, verticalUFIView);
+        button.hidden = NO;
+    }
+    button.alpha = 1.0;
 
     button.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -492,11 +479,18 @@ void SPKInstallReelsActionButton(UIView *verticalUFIView) {
     widthConstraint.constant = kSPKReelsActionButtonSize;
     heightConstraint.constant = kSPKReelsActionButtonSize;
 
-    verticalUFIView.clipsToBounds = NO;
-    verticalUFIView.layer.masksToBounds = NO;
+    // The button sits above the UFI's top edge; a clipping ancestor would
+    // cut it off entirely. Unclip the short chain up to the cell.
+    for (UIView *ancestor = verticalUFIView; ancestor; ancestor = ancestor.superview) {
+        ancestor.clipsToBounds = NO;
+        ancestor.layer.masksToBounds = NO;
+        if ([ancestor isKindOfClass:[UICollectionViewCell class]] ||
+            [ancestor isKindOfClass:[UICollectionView class]])
+            break;
+    }
     [verticalUFIView bringSubviewToFront:button];
     SPKApplyButtonStyle(button, SPKActionButtonSourceReels);
-    SPKApplyReelsNativeUFIColor(button, SPKReelsNativeUFIColor(verticalUFIView));
+    SPKApplyGlassDownloadButtonStyle(button);
 }
 
 %group SPKReelsActionButtonHooks
@@ -507,13 +501,52 @@ void SPKInstallReelsActionButton(UIView *verticalUFIView) {
     SPK_PERF_SCOPE(@"ReelsActionButton.layoutSubviews");
     SPKInstallReelsActionButton((UIView *)self);
 }
+- (void)didMoveToWindow {
+    %orig;
+    if (self.window)
+        SPKInstallReelsActionButton((UIView *)self);
+}
+%end
+
+%end
+
+// Belt-and-braces rail scan: if the UFI class was not registered when the
+// surface hooks installed (so the group above never bound), a plain
+// UIView didMoveToWindow check still catches every rail that reaches a
+// window and installs both buttons directly. Cheap: one cached class
+// compare per view that enters a window; the class lookup retries only
+// until it first resolves.
+%group SPKReelsRailFallbackHooks
+
+%hook UIView
+- (void)didMoveToWindow {
+    %orig;
+    if (!self.window)
+        return;
+    static Class ufiClass;
+    if (!ufiClass)
+        ufiClass = SPKReelsVerticalUFIClass();
+    if (!ufiClass || ![self isKindOfClass:ufiClass])
+        return;
+    UIView *ufi = (UIView *)self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SPKInstallReelsActionButton(ufi);
+        SPKUrstaEnsureReelsRepostRail(ufi);
+    });
+}
 %end
 
 %end
 
 extern "C" void SPKInstallReelsActionButtonHooksIfEnabled(void) {
-    if (![SPKUtils getBoolPref:@"reels_action_btn"])
-        return;
+    // Always install (the installer itself gates on reels_action_btn and
+    // removes the button while off): gating hook installation on the pref
+    // meant a pref that read NO at surface-install time — or was toggled
+    // on later — left the rail without a download button until relaunch.
+    static dispatch_once_t fallbackOnceToken;
+    dispatch_once(&fallbackOnceToken, ^{
+        %init(SPKReelsRailFallbackHooks);
+    });
 
     // IG 436+ renamed the Reels UFI class to a Swift-mangled symbol; resolve it at
     // runtime and bind the hook group to it. Bail (without burning the once token)
