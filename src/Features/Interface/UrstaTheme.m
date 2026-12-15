@@ -976,7 +976,23 @@ static void UrstaThemeRemoveCustomTabBarBackground(UIView *view) {
 // backgroundColor/layer backdrop are painted -- both draw behind subviews,
 // so content is never covered (the 2.0 bug was an opaque overlay view).
 static BOOL UrstaThemeColorIsNeutralBackdrop(UIColor *color, UITraitCollection *traits);
+// Keyboard appearance is applied PER INSTANCE, never via the global
+// [UITextView appearance] proxy: crash log 2026-12-15 11:16 shows the
+// appearance invocation machinery (_UIAppearance _applyInvocationsTo:window:
+// -> PushNextClassForSettingIMP -> NSMutableDictionary initWithContentsOfFile:)
+// aborting when the DM composer UITextView entered the window during a
+// navigation transition. Per-instance setting has no such path.
+static UIKeyboardAppearance UrstaThemeCachedKeyboardAppearance = UIKeyboardAppearanceDefault;
+static void UrstaThemeApplyKeyboardAppearanceToView(UIView *view) {
+    if ([view isKindOfClass:[UITextField class]])
+        ((UITextField *)view).keyboardAppearance = UrstaThemeCachedKeyboardAppearance;
+    else if ([view isKindOfClass:[UITextView class]])
+        ((UITextView *)view).keyboardAppearance = UrstaThemeCachedKeyboardAppearance;
+    else if ([view isKindOfClass:[UISearchBar class]])
+        ((UISearchBar *)view).keyboardAppearance = UrstaThemeCachedKeyboardAppearance;
+}
 static void UrstaThemePaintView(UIView *view, UIColor *color){
+    UrstaThemeApplyKeyboardAppearanceToView(view);
     NSMutableDictionary *state=UrstaThemeStateForView(view,YES);
     UrstaThemePaintingInternal=YES;
     if([view.backgroundColor isEqual:color] && state[kUrstaThemePaintApplied]){
@@ -1785,6 +1801,7 @@ static void UrstaThemeDidMoveToWindow(UIView *view, SEL _cmd) {
     if (!window || window.windowLevel != UIWindowLevelNormal) {
         return;
     }
+    UrstaThemeApplyKeyboardAppearanceToView(view);
     if (UrstaThemeCachedPaintOn && !UrstaThemeViewIsExcludedSurface(view) &&
         !UrstaThemeViewIsInMenuOrPopover(view)) {
         if (UrstaThemeViewIsCellLike(view)) {
@@ -1929,9 +1946,9 @@ static void UrstaThemeApplyAppearanceAndKeyboard(void) {
         kb = UIKeyboardAppearanceDark;
     else if ([keyboard isEqualToString:@"light"])
         kb = UIKeyboardAppearanceLight;
-    [UITextField appearance].keyboardAppearance = kb;
-    [UITextView appearance].keyboardAppearance = kb;
-    [UISearchBar appearance].keyboardAppearance = kb;
+    // No global appearance proxies (see crash note above): cache the
+    // value; the theme walk applies it per text-input instance.
+    UrstaThemeCachedKeyboardAppearance = kb;
 }
 
 static void UrstaThemeApplyOnMainQueueBody(void) {
