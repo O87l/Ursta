@@ -153,24 +153,24 @@ static void SPKRewriteLastActiveSubtitle(IGDirectLeftAlignedTitleView *titleView
     if (!date)
         return;
 
-        id current = [subtitle valueForKey:@"text"];
-        if (![current isKindOfClass:[NSAttributedString class]])
-            return;
-        NSAttributedString *replacement = SPKFormattedPresenceAttributedString(current, date);
-        if (!replacement)
-            return;
+    id current = [subtitle valueForKey:@"text"];
+    if (![current isKindOfClass:[NSAttributedString class]])
+        return;
+    NSAttributedString *replacement = SPKFormattedPresenceAttributedString(current, date);
+    if (!replacement)
+        return;
 
-        [subtitle setValue:replacement forKey:@"text"];
+    [subtitle setValue:replacement forKey:@"text"];
 
-        // IG reads the subtitle text once before our overwrite lands, so mirror
-        // it straight onto the label too.
-        Ivar labelIvar = class_getInstanceVariable([titleView class], "_subtitleLabel");
-        const char *labelType = labelIvar ? ivar_getTypeEncoding(labelIvar) : NULL;
-        if (labelIvar && labelType && labelType[0] == '@') {
-            UILabel *label = object_getIvar(titleView, labelIvar);
-            if ([label isKindOfClass:[UILabel class]])
-                label.attributedText = replacement;
-        }
+    // IG reads the subtitle text once before our overwrite lands, so mirror
+    // it straight onto the label too.
+    Ivar labelIvar = class_getInstanceVariable([titleView class], "_subtitleLabel");
+    const char *labelType = labelIvar ? ivar_getTypeEncoding(labelIvar) : NULL;
+    if (labelIvar && labelType && labelType[0] == '@') {
+        UILabel *label = object_getIvar(titleView, labelIvar);
+        if ([label isKindOfClass:[UILabel class]])
+            label.attributedText = replacement;
+    }
     } @catch (__unused NSException *e) {
     }
 }
