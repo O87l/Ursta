@@ -1237,38 +1237,42 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
     if (!preserved.count && !detected.count && !reactionPreviews.count)
         return;
 
-    @try {
-
-    NSString *currentPk = spkCurrentUserPk();
-    BOOL foreground = currentPk.length && [currentPk isEqualToString:ownerPk];
-    NSString *ownerName = foreground ? nil : spkOwnerUsernameFromApplicator(self);
-
-    // Build the toast set, excluding the user's own unsends — a self-unsend has
-    // the owner as its sender and shouldn't notify. Preserve/log above already
-    // ran and are unaffected.
+    // Declared before @try: all of these are read in the dispatch block below,
+    // outside the @try scope.
+    BOOL foreground = NO;
+    NSString *ownerName = nil;
     NSMutableArray<NSDictionary *> *toastPreviews = NSMutableArray.array;
-    for (NSDictionary *preview in previews) {
-        NSString *psid = [preview[@"messageId"] isKindOfClass:NSString.class] ? preview[@"messageId"] : nil;
-        NSString *psender = [preview[@"senderPk"] isKindOfClass:NSString.class] ? preview[@"senderPk"] : nil;
-        BOOL ownUnsend = (psender.length && ownerPk.length && [psender isEqualToString:ownerPk]) || spkSidSentByOwner(psid, ownerPk);
-        if (!ownUnsend)
-            [toastPreviews addObject:preview];
-    }
     NSString *toastSid = nil;
-    for (NSString *d in detected) {
-        if (spkSidSentByOwner(d, ownerPk))
-            continue;
-        toastSid = d;
-        break;
-    }
-    NSString *toastSenderName = toastSid.length ? spkSenderNameMap()[toastSid] : nil;
-    NSString *toastSenderPk = toastSid.length ? spkSenderMap()[toastSid] : nil;
-    if (!toastSenderName.length && toastSenderPk.length) {
-        toastSenderName = spkDirectUserResolverUsernameForPK(toastSenderPk);
-        if (toastSenderName.length)
-            spkTrackSenderName(toastSid, toastSenderName);
-    }
+    NSString *toastSenderName = nil;
+    NSString *toastSenderPk = nil;
+    @try {
+        NSString *currentPk = spkCurrentUserPk();
+        foreground = currentPk.length && [currentPk isEqualToString:ownerPk];
+        ownerName = foreground ? nil : spkOwnerUsernameFromApplicator(self);
 
+        // Build the toast set, excluding the user's own unsends — a self-unsend has
+        // the owner as its sender and shouldn't notify. Preserve/log above already
+        // ran and are unaffected.
+        for (NSDictionary *preview in previews) {
+            NSString *psid = [preview[@"messageId"] isKindOfClass:NSString.class] ? preview[@"messageId"] : nil;
+            NSString *psender = [preview[@"senderPk"] isKindOfClass:NSString.class] ? preview[@"senderPk"] : nil;
+            BOOL ownUnsend = (psender.length && ownerPk.length && [psender isEqualToString:ownerPk]) || spkSidSentByOwner(psid, ownerPk);
+            if (!ownUnsend)
+                [toastPreviews addObject:preview];
+        }
+        for (NSString *d in detected) {
+            if (spkSidSentByOwner(d, ownerPk))
+                continue;
+            toastSid = d;
+            break;
+        }
+        toastSenderName = toastSid.length ? spkSenderNameMap()[toastSid] : nil;
+        toastSenderPk = toastSid.length ? spkSenderMap()[toastSid] : nil;
+        if (!toastSenderName.length && toastSenderPk.length) {
+            toastSenderName = spkDirectUserResolverUsernameForPK(toastSenderPk);
+            if (toastSenderName.length)
+                spkTrackSenderName(toastSid, toastSenderName);
+        }
     } @catch (__unused NSException *exception) {
         return;
     }
