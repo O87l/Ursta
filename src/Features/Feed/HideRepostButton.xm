@@ -55,11 +55,9 @@ static void SPKHideFeedRepostButtons(id view) {
 
 %hook IGSundialViewerUFIViewModel
 - (BOOL)shouldShowRepostButton {
-    if (SPKHideReelsRepostEnabled()) {
-        return NO;
-    }
-
-    return %orig;
+    // Force visible while hide pref off: returning %orig left the icon
+    // missing on device (IG's own gate said NO, count still showed).
+    return !SPKHideReelsRepostEnabled();
 }
 %end
 
@@ -76,6 +74,23 @@ static void SPKEnsureReelsRepostIconVisible(id ufi) {
     }
     if (!button) {
         button = [SPKUtils getIvarForObj:ufi name:"repostButton"];
+    }
+    if (!button && [ufi isKindOfClass:[UIView class]]) {
+        // Fallback: scan subviews for a repost-named button/container.
+        NSMutableArray<UIView *> *stack =
+            [NSMutableArray arrayWithArray:((UIView *)ufi).subviews];
+        while (stack.count > 0 && !button) {
+            UIView *sub = stack.lastObject;
+            [stack removeLastObject];
+            NSString *name = NSStringFromClass([sub class]);
+            NSString *label = sub.accessibilityLabel ?: @"";
+            if ([name localizedCaseInsensitiveContainsString:@"repost"] ||
+                [label localizedCaseInsensitiveContainsString:@"repost"]) {
+                button = sub;
+                break;
+            }
+            [stack addObjectsFromArray:sub.subviews];
+        }
     }
     if ([button isKindOfClass:[UIView class]]) {
         UIView *view = (UIView *)button;

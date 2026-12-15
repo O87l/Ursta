@@ -444,6 +444,40 @@ static void SPKCoreMigrateHideRecentSearchesPreference(void) {
     [defaults setBool:YES forKey:migratedKey];
 }
 
+
+/// One-time (2.7.1): ابو العبد reported reels repost + download/action
+/// buttons missing. Defaults were already on, so a stored per-account
+/// value must be keeping them off. Force them present once; he can turn
+/// them off again in settings afterwards and it will stick.
+static void SPKCoreMigrateReelsButtonsVisible(void) {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    static NSString *const migratedKey = @"ursta_reels_buttons_visible_migrated";
+    if ([defaults boolForKey:migratedKey])
+        return;
+    NSDictionary<NSString *, NSNumber *> *forced = @{
+        @"reels_action_btn" : @YES,
+        @"reels_hide_repost_btn" : @NO,
+        @"feed_hide_repost_btn" : @NO,
+    };
+    for (NSString *key in forced) {
+        [defaults setObject:forced[key] forKey:key];
+        NSString *suffix = [@"_" stringByAppendingString:key];
+        for (NSString *existing in [defaults dictionaryRepresentation].allKeys) {
+            if ([existing hasSuffix:suffix])
+                [defaults setObject:forced[key] forKey:existing];
+        }
+    }
+    // Stored action config with every action disabled hides the button
+    // entirely (visibleActions == 0); drop it so defaults (download etc.)
+    // come back.
+    [defaults removeObjectForKey:@"reels_action_btn_cfg"];
+    for (NSString *existing in [defaults dictionaryRepresentation].allKeys) {
+        if ([existing hasSuffix:@"_reels_action_btn_cfg"])
+            [defaults removeObjectForKey:existing];
+    }
+    [defaults setBool:YES forKey:migratedKey];
+}
+
 void SPKCoreRegisterBootstrapDefaults(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
@@ -461,6 +495,7 @@ void SPKCoreRegisterDefaults(void) {
         [[NSUserDefaults standardUserDefaults] registerDefaults:SPKFeatureDefaults()];
         SPKCoreMigrateInstantsCameraButtonPreference();
         SPKCoreMigrateHideRecentSearchesPreference();
+        SPKCoreMigrateReelsButtonsVisible();
         SPKStartupMark(@"feature defaults registered");
     });
 }
