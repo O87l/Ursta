@@ -236,6 +236,7 @@ static NSString *const kUrstaThemePaintOriginal = @"paintOriginal";
 static NSString *const kUrstaThemePaintApplied = @"paintApplied";
 static NSString *const kUrstaThemePaintLayerOriginal = @"paintLayerOriginal";
 static NSString *const kUrstaThemePaintLayerApplied = @"paintLayerApplied";
+static NSString *const kUrstaThemePaintEffectOriginal = @"paintEffectOriginal";
 
 // Which option put a gradient on a view, so turning one option off removes
 // exactly its gradients and leaves the other's alone.
@@ -518,12 +519,55 @@ static BOOL UrstaThemeWallpaperActive(void) {
     }
     return UrstaThemeWallpaperCachedActive;
 }
+// Profile surfaces (ابو العبد 2026-12-15 screenshot): black band behind
+// name/stats header, black segmented tab bar (grid/reels/repost/tagged),
+// gray dashboard card + Edit/Share buttons opaque over the wallpaper.
+// Those escape the generic candidate rules (buttons/controls excluded,
+// rounded label-wrapping cards treated as chips, card gray above the
+// neutral gate), so profile-scoped surfaces get their own allowance.
+static BOOL UrstaThemeViewIsInProfileSurface(UIView *view) {
+    for (UIView *ancestor = view; ancestor && ![ancestor isKindOfClass:[UIWindow class]];
+         ancestor = ancestor.superview) {
+        if (strstr(class_getName([ancestor class]), "Profile"))
+            return YES;
+    }
+    for (UIViewController *vc = [SPKUtils nearestViewControllerForView:view];
+         vc; vc = vc.parentViewController) {
+        if (strstr(class_getName([vc class]), "Profile"))
+            return YES;
+    }
+    return NO;
+}
+
+// Card/button-shaped profile surface: dashboard card, Edit/Share
+// buttons. Painted translucent over wallpaper (readable, photo shows
+// through) and theme-colored in gradient mode, instead of the clear
+// paint plain backdrops get.
+static BOOL UrstaThemeViewIsProfileCardOrButton(UIView *view) {
+    CGFloat width = view.bounds.size.width;
+    CGFloat height = view.bounds.size.height;
+    if (height < 28.0 || height > 220.0 || width < 60.0)
+        return NO;
+    if (view.layer.cornerRadius < 6.0 &&
+        !([view isKindOfClass:[UIControl class]] && height <= 64.0))
+        return NO;
+    return UrstaThemeViewIsInProfileSurface(view);
+}
+
 static UIColor *UrstaThemePaintColorForView(UIView *view) {
     // Wallpaper set: surfaces go transparent so the image container
     // behind them shows. Solid direct-paint covered the wallpaper
     // entirely (picked from gallery, never visible). Gradient-only
     // mode keeps direct paint, which is what finally themed IG.
-    if (UrstaThemeWallpaperActive()) return [UIColor clearColor];
+    if (UrstaThemeWallpaperActive()) {
+        // Profile cards/buttons stay translucent, not clear: fully
+        // clear left their text floating on the photo, opaque gray
+        // covered it. Plain backdrops (header band, segmented bar)
+        // still clear completely.
+        if (view && UrstaThemeViewIsProfileCardOrButton(view))
+            return [UIColor colorWithWhite:0.0 alpha:0.28];
+        return [UIColor clearColor];
+    }
     NSArray<UIColor *> *colors = UrstaThemeGradientColorsForView(view);
     return colors.count > 1 ? colors[1] : colors.firstObject;
 }
@@ -965,6 +1009,18 @@ static void UrstaThemePaintView(UIView *view, UIColor *color){
             view.layer.backgroundColor=color.CGColor;
         }
     }
+    // A profile dashboard card may be a UIVisualEffectView: its material
+    // renders above backgroundColor, so painting alone leaves the gray
+    // blur opaque over the wallpaper. Drop the effect while painted
+    // (original recorded, restored in RemovePaint); the translucent /
+    // theme backgroundColor above becomes the card surface.
+    if([view isKindOfClass:[UIVisualEffectView class]] &&
+       UrstaThemeViewIsProfileCardOrButton(view)){
+        UIVisualEffectView *effectView=(UIVisualEffectView *)view;
+        if(effectView.effect && !state[kUrstaThemePaintEffectOriginal])
+            state[kUrstaThemePaintEffectOriginal]=effectView.effect;
+        effectView.effect=nil;
+    }
     UrstaThemePaintingInternal=NO;
 }
 static void UrstaThemeRemovePaint(UIView *view){
@@ -993,6 +1049,11 @@ static void UrstaThemeRemovePaint(UIView *view){
     [state removeObjectForKey:kUrstaThemePaintApplied];
     [state removeObjectForKey:kUrstaThemePaintLayerOriginal];
     [state removeObjectForKey:kUrstaThemePaintLayerApplied];
+    if([view isKindOfClass:[UIVisualEffectView class]] &&
+       state[kUrstaThemePaintEffectOriginal]){
+        ((UIVisualEffectView *)view).effect=state[kUrstaThemePaintEffectOriginal];
+    }
+    [state removeObjectForKey:kUrstaThemePaintEffectOriginal];
 }
 static BOOL UrstaThemeViewIsExcludedSurface(UIView *view);
 // MARK: - Backdrop direct paint
@@ -1021,6 +1082,29 @@ static BOOL UrstaThemeColorIsNeutralBackdrop(UIColor *color, UITraitCollection *
     return hi <= 0.30 || lo >= 0.75;
 }
 
+// Profile card/button grays (dashboard card, Edit/Share) run lighter
+// than the backdrop gate; still strictly neutral, never saturated.
+static BOOL UrstaThemeColorIsProfileSurfaceGray(UIColor *color, UITraitCollection *traits) {
+    if (!color) return NO;
+    UIColor *resolved = traits ? [color resolvedColorWithTraitCollection:traits] : color;
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![resolved getRed:&r green:&g blue:&b alpha:&a]) return NO;
+    if (a < 0.9) return NO;
+    CGFloat hi = MAX(r, MAX(g, b)), lo = MIN(r, MIN(g, b));
+    if (hi - lo > 0.07) return NO;
+    return hi <= 0.45 || lo >= 0.65;
+}
+
+static BOOL UrstaThemeViewBackgroundIsPaintable(UIView *view) {
+    UIColor *color = view.backgroundColor;
+    if (!color || [color isEqual:[UIColor clearColor]])
+        return YES;
+    if (UrstaThemeColorIsNeutralBackdrop(color, view.traitCollection))
+        return YES;
+    return UrstaThemeViewIsInProfileSurface(view) &&
+           UrstaThemeColorIsProfileSurfaceGray(color, view.traitCollection);
+}
+
 // A label within a few levels: the mark of a button/bubble/chip when a
 // small rounded neutral view wraps one. Depth-limited; only consulted
 // for small rounded views, never for full-width surfaces.
@@ -1043,7 +1127,8 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
     if (width < windowWidth * 0.08 || height < 8.0) return NO;
     if ([view isKindOfClass:[UrstaThemeGradientContainerView class]] ||
         [view isKindOfClass:[UIImageView class]] ||
-        [view isKindOfClass:[UIVisualEffectView class]] ||
+        ([view isKindOfClass:[UIVisualEffectView class]] &&
+         !UrstaThemeViewIsProfileCardOrButton(view)) ||
         [view isKindOfClass:[UINavigationBar class]] ||
         [view isKindOfClass:[UITabBar class]] ||
         [view isKindOfClass:[UIToolbar class]]) return NO;
@@ -1052,6 +1137,18 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
     const char *className = class_getName([view class]);
     if (strncmp(className, "SPK", 3) == 0 ||
         strncmp(className, "Ursta", 5) == 0) return NO;
+    // Profile allowance (see UrstaThemeViewIsInProfileSurface): the
+    // header band and segmented tab bar are full-width neutral
+    // containers, the dashboard card / Edit / Share are rounded
+    // card/button surfaces. All paint/clear like backdrops; neutrality
+    // is still enforced by the caller, and menu/settings exclusions
+    // still apply after this check.
+    if (UrstaThemeViewIsProfileCardOrButton(view))
+        return YES;
+    if (width >= windowWidth * 0.85 && height >= 20.0 &&
+        ![view isKindOfClass:[UIImageView class]] &&
+        UrstaThemeViewIsInProfileSurface(view))
+        return YES;
     // Instagram's custom tab bar + its buttons are painted by the bar
     // path (own original/applied records); backdrop paint here would
     // double-record and strand a theme color on restore. Plain-view
@@ -1135,6 +1232,39 @@ static BOOL UrstaThemeViewIsInPresentedSheet(UIView *view) {
     return YES;
 }
 
+// Menus/popovers/action sheets (ابو العبد 2026-12-15: tapping the reels
+// button showed a transparent menu, wallpaper photo through it, text
+// unreadable). UIMenu/context-menu rows are collection cells, and the
+// cell-paint paths never had the presented-sheet check, so menu rows and
+// platter backdrops were clear-painted in wallpaper mode (theme-colored
+// in gradient mode), killing the solid material behind the text. Any
+// view inside a menu/popover hierarchy is excluded from every paint
+// path; the system's own material background stays, rows stay readable.
+static BOOL UrstaThemeViewIsInMenuOrPopover(UIView *view) {
+    for (UIView *ancestor = view; ancestor && ![ancestor isKindOfClass:[UIWindow class]];
+         ancestor = ancestor.superview) {
+        const char *name = class_getName([ancestor class]);
+        if (strstr(name, "ContextMenu") || strstr(name, "UIMenu") ||
+            strstr(name, "Popover") || strstr(name, "ActionSheet") ||
+            strstr(name, "UIAlert") || strstr(name, "MenuPlatter") ||
+            strstr(name, "_UIPlatter")) {
+            return YES;
+        }
+    }
+    for (UIViewController *vc = [SPKUtils nearestViewControllerForView:view];
+         vc; vc = vc.parentViewController) {
+        if (vc.modalPresentationStyle == UIModalPresentationPopover) {
+            return YES;
+        }
+        const char *name = class_getName([vc class]);
+        if (strstr(name, "ContextMenu") || strstr(name, "Popover") ||
+            strncmp(name, "_UI", 3) == 0) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 // Full candidate check incl. excluded surfaces and modal sheets (a sheet's
 // white/black backdrop clearing would leave its text on the gradient).
 static BOOL UrstaThemeShouldPaintBackdrop(UIView *view) {
@@ -1149,11 +1279,20 @@ static BOOL UrstaThemeShouldPaintBackdrop(UIView *view) {
     }
     // Already painted by us: keep painting (theme color is non-neutral,
     // so without this the next pass would strip its own paint).
+    if (!neutral && UrstaThemeViewIsInProfileSurface(view)) {
+        neutral = UrstaThemeColorIsProfileSurfaceGray(view.backgroundColor,
+                                                      view.traitCollection) ||
+                  (view.layer.backgroundColor &&
+                   UrstaThemeColorIsProfileSurfaceGray(
+                       [UIColor colorWithCGColor:view.layer.backgroundColor],
+                       view.traitCollection));
+    }
     BOOL alreadyPainted = UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied] != nil;
     if (!neutral && !alreadyPainted) return NO;
     if (!UrstaThemeViewIsBackdropCandidate(view)) return NO;
     if (UrstaThemeViewIsExcludedSurface(view)) return NO;
     if (UrstaThemeViewIsInPresentedSheet(view)) return NO;
+    if (UrstaThemeViewIsInMenuOrPopover(view)) return NO;
     return YES;
 }
 
@@ -1344,10 +1483,11 @@ static BOOL UrstaThemeViewIsCellLike(UIView *view) {
            [view isKindOfClass:[UITableViewHeaderFooterView class]];
 }
 static void UrstaThemePaintCellLike(UIView *view, BOOL paintSubtree) {
+    // Menu/popover rows are cells too: never paint them (see
+    // UrstaThemeViewIsInMenuOrPopover) -- solid material stays readable.
+    if (UrstaThemeViewIsInMenuOrPopover(view)) return;
     UIColor *paint = UrstaThemePaintColorForView(view);
-    if (!view.backgroundColor ||
-        [view.backgroundColor isEqual:[UIColor clearColor]] ||
-        UrstaThemeColorIsNeutralBackdrop(view.backgroundColor, view.traitCollection) ||
+    if (UrstaThemeViewBackgroundIsPaintable(view) ||
         UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied])
         UrstaThemePaintView(view, paint);
     UIView *contentView = nil;
@@ -1357,9 +1497,7 @@ static void UrstaThemePaintCellLike(UIView *view, BOOL paintSubtree) {
         contentView = ((UICollectionViewCell *)view).contentView;
     else if ([view isKindOfClass:[UITableViewHeaderFooterView class]])
         contentView = ((UITableViewHeaderFooterView *)view).contentView;
-    if (contentView && (!contentView.backgroundColor ||
-        [contentView.backgroundColor isEqual:[UIColor clearColor]] ||
-        UrstaThemeColorIsNeutralBackdrop(contentView.backgroundColor, contentView.traitCollection) ||
+    if (contentView && (UrstaThemeViewBackgroundIsPaintable(contentView) ||
         UrstaThemeStateForView(contentView, NO)[kUrstaThemePaintApplied]))
         UrstaThemePaintView(contentView, paint);
     if (!paintSubtree) return;
@@ -1517,7 +1655,8 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
                 if (inThread) {
                     scope |= UrstaThemeGradientScopeChat;
                 }
-                BOOL excluded = UrstaThemeViewIsExcludedSurface(view);
+                BOOL excluded = UrstaThemeViewIsExcludedSurface(view) ||
+                                UrstaThemeViewIsInMenuOrPopover(view);
                 // Only top-level scroll surfaces paint; a table/collection
                 // nested in a cell is that cell's content.
                 BOOL nestedInCell = isScrollSurface &&
@@ -1558,6 +1697,7 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
             // behind its subviews, so content stays on top.
             if ((gradientOn || chatOn) && view != window &&
                 !UrstaThemeViewIsExcludedSurface(view) &&
+                !UrstaThemeViewIsInMenuOrPopover(view) &&
                 UrstaThemeViewIsCellLike(view)) {
                 UrstaThemePaintCellLike(view, NO);
             } else if ((gradientOn || chatOn) && UrstaThemeShouldPaintBackdrop(view)) {
@@ -1645,7 +1785,8 @@ static void UrstaThemeDidMoveToWindow(UIView *view, SEL _cmd) {
     if (!window || window.windowLevel != UIWindowLevelNormal) {
         return;
     }
-    if (UrstaThemeCachedPaintOn && !UrstaThemeViewIsExcludedSurface(view)) {
+    if (UrstaThemeCachedPaintOn && !UrstaThemeViewIsExcludedSurface(view) &&
+        !UrstaThemeViewIsInMenuOrPopover(view)) {
         if (UrstaThemeViewIsCellLike(view)) {
             // Paint the cell/supplementary view and its neutral
             // backdrop stack so the theme shows between/around content
@@ -1720,10 +1861,13 @@ static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color)
     // opening the comments sheet); a theme failure must never crash IG.
     @try {
     if (!UrstaThemePaintingInternal && UrstaThemeCachedPaintOn && color &&
-        UrstaThemeColorIsNeutralBackdrop(color, view.traitCollection) &&
+        (UrstaThemeColorIsNeutralBackdrop(color, view.traitCollection) ||
+         (UrstaThemeViewIsInProfileSurface(view) &&
+          UrstaThemeColorIsProfileSurfaceGray(color, view.traitCollection))) &&
         UrstaThemeViewIsBackdropCandidate(view) &&
         !UrstaThemeViewIsExcludedSurface(view) &&
-        !UrstaThemeViewIsInPresentedSheet(view)) {
+        !UrstaThemeViewIsInPresentedSheet(view) &&
+        !UrstaThemeViewIsInMenuOrPopover(view)) {
         // IG repainting a large surface neutral/black: paint theme color
         // instead, recording IG's color as the restore original.
         NSMutableDictionary *state = UrstaThemeStateForView(view, YES);

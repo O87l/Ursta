@@ -270,6 +270,50 @@ static NSArray<UIButton *> *SPKUrstaInjectedRepostButtons(UIView *ufi) {
     return found;
 }
 
+// ابو العبد (2026-12-15): the injected fallback must carry IG's OWN
+// repost glyph, not an SF symbol lookalike («ايقونة اعادة نشر هاي مو
+// اصلية»). Asset names verified in IG 458's Assets.car: repostufi-light /
+// repostufi-dark (the UFI rail glyph), repost-light / repost-dark,
+// unrepostufi-*. The rail sits over video, so the light (white) variant
+// is the one IG itself shows there; template rendering + white tint
+// matches the neighbouring rail icons. SF symbol only if the catalog
+// lookup somehow fails.
+static UIImage *SPKUrstaNativeRepostIcon(void) {
+    static UIImage *cached = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        UIImage *icon = [UIImage imageNamed:@"repostufi-light"];
+        if (!icon)
+            icon = [UIImage imageNamed:@"repost-light"];
+        if (icon && icon.size.height > 0) {
+            // Rail glyphs render ~28pt tall; normalize the catalog image
+            // to that height, preserving aspect, so it lines up with
+            // like/comment/send instead of floating at catalog size.
+            CGFloat targetHeight = 28.0;
+            if (fabs(icon.size.height - targetHeight) > 0.5) {
+                CGFloat ratio = targetHeight / icon.size.height;
+                CGSize size = CGSizeMake(round(icon.size.width * ratio), targetHeight);
+                UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+                format.opaque = NO;
+                UIGraphicsImageRenderer *renderer =
+                    [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+                icon = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                    (void)context;
+                    [icon drawInRect:CGRectMake(0, 0, size.width, size.height)];
+                }];
+            }
+        }
+        if (!icon) {
+            UIImageSymbolConfiguration *config =
+                [UIImageSymbolConfiguration configurationWithPointSize:27.0
+                                                                weight:UIImageSymbolWeightSemibold];
+            icon = [UIImage systemImageNamed:@"arrow.2.squarepath" withConfiguration:config];
+        }
+        cached = [icon imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    });
+    return cached;
+}
+
 static UIButton *SPKUrstaInjectedRepostButton(UIView *ufi) {
     UIButton *keeper = nil;
     for (UIButton *candidate in SPKUrstaInjectedRepostButtons(ufi)) {
@@ -289,11 +333,7 @@ static UIButton *SPKUrstaInjectedRepostButton(UIView *ufi) {
     button.translatesAutoresizingMaskIntoConstraints = YES;
     button.userInteractionEnabled = YES;
     button.layer.zPosition = 1000.0;
-    UIImageSymbolConfiguration *config =
-        [UIImageSymbolConfiguration configurationWithPointSize:27.0 weight:UIImageSymbolWeightSemibold];
-    UIImage *icon = [UIImage systemImageNamed:@"arrow.2.squarepath" withConfiguration:config];
-    [button setImage:[icon imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
-            forState:UIControlStateNormal];
+    [button setImage:SPKUrstaNativeRepostIcon() forState:UIControlStateNormal];
     button.tintColor = [UIColor whiteColor];
     button.imageView.tintColor = [UIColor whiteColor];
     button.backgroundColor = [UIColor clearColor];

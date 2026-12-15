@@ -12,9 +12,11 @@
 
 // ابو العبد (2026-12-15): ONE Ursta button on the reels rail — a glass
 // circle with the cuneiform clipboard mark, directly ABOVE the native
-// Like button; tapping it opens a menu (download / copy link / copy
-// caption / copy media link / copy media / repost / reels settings,
-// plus PiP when that pref is on). The gold top toolbar and the separate
+// Like button; tapping it opens ابو العبد's grouped menu (expand /
+// cover / play audio / hide similar / reels settings | copy caption /
+// media link / media | download & share / to photos / audio) -- only
+// added-value items, nothing already on the rail repeated. The gold
+// top toolbar and the separate
 // PiP rail button are gone; nothing else Ursta-injected sits on reels
 // except the repost icon repair in HideRepostButton.xm.
 
@@ -451,77 +453,94 @@ static BOOL SPKReelsTopmostNativeIconFrame(UIView *ufi, CGRect *outFrame) {
 
 // MARK: - Menu
 
-// نسخ الرابط: the post permalink from the media shortcode (moved here
-// from the removed gold toolbar); falls back to the direct media link.
-static void SPKReelsCopyPostLink(UIView *ufi) {
-    SPKActionButtonContext *context = SPKReelsActionContext(ufi);
-    id media = context.mediaResolver ? context.mediaResolver(context) : nil;
-    NSString *code = nil;
-    for (NSString *key in @[ @"code", @"shortCode", @"shortcode" ]) {
-        id value = SPKKVCObject(media, key);
-        if ([value isKindOfClass:[NSString class]] && [(NSString *)value length] > 0) {
-            code = value;
-            break;
-        }
-    }
-    if (code.length > 0) {
-        UIPasteboard.generalPasteboard.string =
-            [NSString stringWithFormat:@"https://www.instagram.com/reel/%@/", code];
-        SPKNotify(@"ursta_reels_toolbar", SPKL(@"URSTA_REELS_TOOLBAR_LINK_COPIED"), nil,
-                  @"copy_filled", SPKNotificationToneSuccess);
-        return;
-    }
-    SPKExecuteActionIdentifier(kSPKActionCopyDownloadLink, context, NO);
-}
-
-// The exact menu ابو العبد asked for. Built directly instead of via
-// SPKConfigureActionButton: the configurable-sections engine could hide
-// the button outright (visibleActions == 0, the IG 458 defect) and its
-// default-tap action meant a tap did not always open the menu.
+// ابو العبد's menu spec (2026-12-15, RyukGram reference «مفروض هيجي
+// تطلع»): glass blurred system menu, grouped in his exact order, and
+// ONLY added-value items -- nothing already on the reels rail/interface
+// is repeated («وأشياء إذا موجوده بواجهة ريلز ليش تكررها»): no repost
+// (on the rail), no like/comment/share/save duplicates, no copy-post-
+// link. Groups:
+//   توسيع / عرض الغلاف / تشغيل الصوت / إخفاء ما يشبه هذا (submenu) /
+//   إعدادات ريلز | نسخ الوصف / نسخ رابط الوسائط / نسخ الوسائط |
+//   تنزيل ومشاركة / تنزيل إلى الصور / تنزيل الصوت
+// Built directly instead of via SPKConfigureActionButton: the
+// configurable-sections engine could hide the button outright
+// (visibleActions == 0, the IG 458 defect) and its default-tap action
+// meant a tap did not always open the menu. Titles are his exact
+// wording (URSTA_REELS_TOOLBAR_* strings, en+ar); execution goes
+// through the existing action engine.
 static void SPKReelsApplyMenu(UIButton *button, UIView *ufi) {
     __weak UIView *weakUFI = ufi;
-    NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
 
-    void (^addAction)(NSString *) = ^(NSString *identifier) {
-        UIAction *action =
-            [UIAction actionWithTitle:SPKActionButtonTitleForIdentifier(identifier) ?: identifier
-                                image:SPKActionButtonMenuIconForIdentifier(identifier, 22.0)
-                           identifier:nil
-                              handler:^(__unused UIAction *menuAction) {
-                                  UIView *strongUFI = weakUFI;
-                                  if (strongUFI)
-                                      SPKExecuteActionIdentifier(identifier,
-                                                                 SPKReelsActionContext(strongUFI), NO);
-                              }];
-        [elements addObject:action];
-    };
+    UIAction * (^action)(NSString *, NSString *) =
+        ^UIAction *(NSString *titleKey, NSString *identifier) {
+            return [UIAction actionWithTitle:SPKL(titleKey)
+                                       image:SPKActionButtonMenuIconForIdentifier(identifier, 22.0)
+                                  identifier:nil
+                                     handler:^(__unused UIAction *menuAction) {
+                                         UIView *strongUFI = weakUFI;
+                                         if (strongUFI)
+                                             SPKExecuteActionIdentifier(
+                                                 identifier, SPKReelsActionContext(strongUFI), NO);
+                                     }];
+        };
 
-    addAction(kSPKActionDownloadLibrary);
-    [elements addObject:[UIAction actionWithTitle:SPKL(@"URSTA_REELS_TOOLBAR_COPY_LINK")
-                                            image:[UIImage systemImageNamed:@"link"]
-                                       identifier:nil
-                                          handler:^(__unused UIAction *menuAction) {
-                                              UIView *strongUFI = weakUFI;
-                                              if (strongUFI)
-                                                  SPKReelsCopyPostLink(strongUFI);
-                                          }]];
-    addAction(kSPKActionCopyCaption);
-    addAction(kSPKActionCopyDownloadLink);
-    addAction(kSPKActionCopyMedia);
-    addAction(kSPKActionRepost);
-    if (SPKUrstaPiPEnabledForReelsMenu()) {
-        [elements addObject:[UIAction actionWithTitle:SPKL(@"URSTA_PIP_TITLE")
-                                                image:[UIImage systemImageNamed:@"pip"]
-                                           identifier:nil
-                                              handler:^(__unused UIAction *menuAction) {
-                                                  UIView *strongUFI = weakUFI;
-                                                  if (strongUFI)
-                                                      SPKUrstaTogglePiPFromReelsUFI(strongUFI);
-                                              }]];
-    }
-    addAction(kSPKActionOpenTopicSettings);
+    // إخفاء ما يشبه هذا: submenu (arrow, as in his screenshot). No safe
+    // hook into IG's recommendation feedback yet, so the submenu holds
+    // one honest item that toasts unavailable instead of pretending.
+    UIAction *hideSimilarUnavailable =
+        [UIAction actionWithTitle:SPKL(@"URSTA_REELS_TOOLBAR_HIDE_SIMILAR_UNAVAILABLE")
+                            image:[UIImage systemImageNamed:@"eye.slash"]
+                       identifier:nil
+                          handler:^(__unused UIAction *menuAction) {
+                              SPKNotify(@"ursta_reels_hide_similar",
+                                        SPKL(@"URSTA_REELS_TOOLBAR_HIDE_SIMILAR_UNAVAILABLE"),
+                                        nil, @"eye.slash", SPKNotificationToneInfo);
+                          }];
+    UIMenu *hideSimilar =
+        [UIMenu menuWithTitle:SPKL(@"URSTA_REELS_TOOLBAR_HIDE_SIMILAR")
+                        image:[UIImage systemImageNamed:@"eye.slash"]
+                   identifier:nil
+                      options:0
+                     children:@[ hideSimilarUnavailable ]];
 
-    button.menu = [UIMenu menuWithTitle:@"" children:elements];
+    UIMenu *group1 = [UIMenu menuWithTitle:@""
+                                     image:nil
+                                identifier:nil
+                                   options:UIMenuOptionsDisplayInline
+                                  children:@[
+                                      action(@"URSTA_REELS_TOOLBAR_EXPAND", kSPKActionExpand),
+                                      action(@"URSTA_REELS_TOOLBAR_COVER", kSPKActionViewThumbnail),
+                                      action(@"URSTA_REELS_TOOLBAR_AUDIO", kSPKActionPlayAudio),
+                                      hideSimilar,
+                                      action(@"URSTA_REELS_TOOLBAR_SETTINGS",
+                                             kSPKActionOpenTopicSettings),
+                                  ]];
+    UIMenu *group2 = [UIMenu menuWithTitle:@""
+                                     image:nil
+                                identifier:nil
+                                   options:UIMenuOptionsDisplayInline
+                                  children:@[
+                                      action(@"URSTA_REELS_TOOLBAR_COPY_CAPTION",
+                                             kSPKActionCopyCaption),
+                                      action(@"URSTA_REELS_TOOLBAR_COPY_MEDIA_LINK",
+                                             kSPKActionCopyDownloadLink),
+                                      action(@"URSTA_REELS_TOOLBAR_COPY_MEDIA",
+                                             kSPKActionCopyMedia),
+                                  ]];
+    UIMenu *group3 = [UIMenu menuWithTitle:@""
+                                     image:nil
+                                identifier:nil
+                                   options:UIMenuOptionsDisplayInline
+                                  children:@[
+                                      action(@"URSTA_REELS_TOOLBAR_DOWNLOAD_SHARE",
+                                             kSPKActionDownloadShare),
+                                      action(@"URSTA_REELS_TOOLBAR_DOWNLOAD_PHOTOS",
+                                             kSPKActionDownloadGallery),
+                                      action(@"URSTA_REELS_TOOLBAR_DOWNLOAD_AUDIO",
+                                             kSPKActionDownloadAudio),
+                                  ]];
+
+    button.menu = [UIMenu menuWithTitle:@"" children:@[ group1, group2, group3 ]];
     button.showsMenuAsPrimaryAction = YES;
 }
 

@@ -2,7 +2,7 @@
 
 // * Tweak version *
 // Ursta release version — bump on every release (About page + update checks).
-#define URSTA_VERSION @"2.7.3"
+#define URSTA_VERSION @"2.7.4"
 extern NSString *SPKVersionString;
 
 // Variables that work across features

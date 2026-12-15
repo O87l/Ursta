@@ -573,42 +573,48 @@ static UIImage *SPKAssetLookupInstagramIcon(NSString *name, CGFloat pointSize, S
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side) format:format];
         UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
             CGContextRef ctx = context.CGContext;
-            CGFloat cx = side / 2.0;
             [[UIColor whiteColor] setStroke];
             [[UIColor whiteColor] setFill];
+            // ابو العبد's specified mark (Flaticon cuneiform clipboard,
+            // clipboard_6462601), redrawn bold 2026-12-15: the first
+            // version's thin wedges vanished at rail size and read as a
+            // generic clipboard. Board nearly fills the 24pt canvas and
+            // five large wedge glyphs fill the board, so the cuneiform
+            // signs stay legible at 24-28pt. Geometry sanity-rendered in
+            // ~/workspace/ursta/mock/cuneiform-mark-v2-preview.png.
             // Board: rounded clipboard/tablet outline.
-            UIBezierPath *board = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(cx - 7.0, 4.5, 14.0, 17.0) cornerRadius:2.6];
-            board.lineWidth = 1.9;
+            UIBezierPath *board = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(3.8, 3.4, 16.4, 18.4) cornerRadius:2.6];
+            board.lineWidth = 1.7;
             [board stroke];
             // Clip at top: filled tab straddling the board's top edge, with a
             // punched hole so it reads as a clip, not a blob.
-            UIBezierPath *clip = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(cx - 3.4, 1.8, 6.8, 5.0) cornerRadius:1.8];
+            UIBezierPath *clip = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(8.2, 1.4, 7.6, 4.0) cornerRadius:1.7];
             [clip fill];
             CGContextSaveGState(ctx);
             CGContextSetBlendMode(ctx, kCGBlendModeClear);
-            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(cx - 1.1, 3.2, 2.2, 2.2)] fill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(11.0, 2.5, 2.0, 2.0)] fill];
             CGContextRestoreGState(ctx);
-            // Three cuneiform wedges: triangular head + tail stroke, staggered
-            // like pressed marks on a clay tablet.
-            NSArray<NSValue *> *wedges = @[
-                [NSValue valueWithCGPoint:CGPointMake(cx - 4.0, 11.2)],
-                [NSValue valueWithCGPoint:CGPointMake(cx - 4.0, 14.7)],
-                [NSValue valueWithCGPoint:CGPointMake(cx - 1.8, 18.2)],
-            ];
-            for (NSValue *value in wedges) {
-                CGPoint origin = value.CGPointValue;
+            // Five cuneiform wedges in three rows, varied lengths like
+            // pressed signs on a clay tablet. Each wedge is a bold
+            // triangular head (3.1pt tall) fused to a thick tail bar
+            // (1.5pt) — no hairlines anywhere.
+            // {x, centerY, totalLength}
+            CGFloat wedges[][3] = {
+                {6.0, 10.2, 6.2},  {13.0, 10.2, 5.0},
+                {6.0, 14.4, 12.0},
+                {6.0, 18.6, 5.4},  {12.4, 18.6, 5.6},
+            };
+            for (NSUInteger i = 0; i < sizeof(wedges) / sizeof(wedges[0]); i++) {
+                CGFloat x = wedges[i][0], cy = wedges[i][1], length = wedges[i][2];
                 UIBezierPath *head = [UIBezierPath bezierPath];
-                [head moveToPoint:CGPointMake(origin.x, origin.y - 1.35)];
-                [head addLineToPoint:CGPointMake(origin.x, origin.y + 1.35)];
-                [head addLineToPoint:CGPointMake(origin.x + 2.4, origin.y)];
+                [head moveToPoint:CGPointMake(x, cy - 1.55)];
+                [head addLineToPoint:CGPointMake(x, cy + 1.55)];
+                [head addLineToPoint:CGPointMake(x + 2.9, cy)];
                 [head closePath];
                 [head fill];
-                UIBezierPath *tail = [UIBezierPath bezierPath];
-                tail.lineWidth = 1.3;
-                tail.lineCapStyle = kCGLineCapRound;
-                [tail moveToPoint:CGPointMake(origin.x + 2.3, origin.y)];
-                [tail addLineToPoint:CGPointMake(origin.x + 5.6, origin.y)];
-                [tail stroke];
+                UIBezierPath *tail = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x + 2.3, cy - 0.75, length - 2.3, 1.5)
+                                                                 cornerRadius:0.75];
+                [tail fill];
             }
         }];
         cached = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
