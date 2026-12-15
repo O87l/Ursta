@@ -45,27 +45,27 @@ typedef struct {
 } UrstaThemePreset;
 
 static const UrstaThemePreset kUrstaThemePresets[] = {
-    {"purple", "URSTA_THEME_PRESET_PURPLE", 0.518, 0.230, 0.920, 0.917, 0.441, 0.980, 0.131, 0.039, 0.260, 0.230, 0.079, 0.440, 0.449, 0.141, 0.640},
-    {"violet", "URSTA_THEME_PRESET_VIOLET", 0.748, 0.230, 0.920, 0.980, 0.441, 0.863, 0.205, 0.039, 0.260, 0.350, 0.079, 0.440, 0.615, 0.141, 0.640},
-    {"lavender", "URSTA_THEME_PRESET_LAVENDER", 0.403, 0.230, 0.920, 0.827, 0.441, 0.980, 0.094, 0.039, 0.260, 0.169, 0.079, 0.440, 0.365, 0.141, 0.640},
-    {"indigo", "URSTA_THEME_PRESET_INDIGO", 0.230, 0.230, 0.920, 0.693, 0.441, 0.980, 0.039, 0.039, 0.260, 0.079, 0.079, 0.440, 0.241, 0.141, 0.640},
-    {"navy", "URSTA_THEME_PRESET_NAVY", 0.230, 0.437, 0.920, 0.531, 0.441, 0.980, 0.030, 0.081, 0.200, 0.061, 0.145, 0.340, 0.114, 0.155, 0.520},
-    {"ocean", "URSTA_THEME_PRESET_OCEAN", 0.230, 0.633, 0.920, 0.441, 0.504, 0.980, 0.039, 0.168, 0.260, 0.079, 0.290, 0.440, 0.141, 0.332, 0.640},
-    {"sky", "URSTA_THEME_PRESET_SKY", 0.230, 0.782, 0.920, 0.441, 0.621, 0.980, 0.039, 0.216, 0.260, 0.079, 0.368, 0.440, 0.141, 0.440, 0.640},
-    {"teal", "URSTA_THEME_PRESET_TEAL", 0.230, 0.920, 0.897, 0.441, 0.746, 0.980, 0.039, 0.260, 0.253, 0.079, 0.440, 0.428, 0.141, 0.557, 0.640},
-    {"mint", "URSTA_THEME_PRESET_MINT", 0.230, 0.920, 0.690, 0.441, 0.908, 0.980, 0.039, 0.260, 0.186, 0.079, 0.440, 0.320, 0.141, 0.640, 0.573},
-    {"emerald", "URSTA_THEME_PRESET_EMERALD", 0.230, 0.920, 0.518, 0.441, 0.980, 0.917, 0.039, 0.260, 0.131, 0.079, 0.440, 0.230, 0.141, 0.640, 0.449},
-    {"forest", "URSTA_THEME_PRESET_FOREST", 0.230, 0.920, 0.322, 0.441, 0.980, 0.764, 0.030, 0.200, 0.053, 0.061, 0.340, 0.098, 0.114, 0.520, 0.250},
-    {"lime", "URSTA_THEME_PRESET_LIME", 0.552, 0.920, 0.230, 0.441, 0.980, 0.441, 0.142, 0.260, 0.039, 0.248, 0.440, 0.079, 0.274, 0.640, 0.141},
-    {"olive", "URSTA_THEME_PRESET_OLIVE", 0.828, 0.920, 0.230, 0.657, 0.980, 0.441, 0.231, 0.260, 0.039, 0.392, 0.440, 0.079, 0.474, 0.640, 0.141},
-    {"gold", "URSTA_THEME_PRESET_GOLD", 0.920, 0.759, 0.230, 0.854, 0.980, 0.441, 0.200, 0.160, 0.030, 0.340, 0.275, 0.061, 0.520, 0.506, 0.114},
-    {"amber", "URSTA_THEME_PRESET_AMBER", 0.920, 0.621, 0.230, 0.962, 0.980, 0.441, 0.260, 0.164, 0.039, 0.440, 0.284, 0.079, 0.640, 0.524, 0.141},
-    {"sunset", "URSTA_THEME_PRESET_SUNSET", 0.920, 0.460, 0.230, 0.980, 0.872, 0.441, 0.260, 0.113, 0.039, 0.440, 0.199, 0.079, 0.640, 0.407, 0.141},
-    {"coral", "URSTA_THEME_PRESET_CORAL", 0.920, 0.322, 0.230, 0.980, 0.764, 0.441, 0.260, 0.068, 0.039, 0.440, 0.127, 0.079, 0.640, 0.307, 0.141},
-    {"crimson", "URSTA_THEME_PRESET_CRIMSON", 0.920, 0.230, 0.403, 0.980, 0.558, 0.441, 0.260, 0.039, 0.094, 0.440, 0.079, 0.169, 0.640, 0.141, 0.166},
-    {"pink", "URSTA_THEME_PRESET_PINK", 0.920, 0.230, 0.632, 0.980, 0.441, 0.504, 0.260, 0.039, 0.168, 0.440, 0.079, 0.290, 0.640, 0.141, 0.332},
-    {"magenta", "URSTA_THEME_PRESET_MAGENTA", 0.920, 0.230, 0.863, 0.980, 0.441, 0.684, 0.260, 0.039, 0.242, 0.440, 0.079, 0.410, 0.640, 0.141, 0.499},
-    {"custom", "URSTA_THEME_PRESET_CUSTOM", 0.486, 0.227, 0.929, 0.753, 0.518, 0.988, 0.102, 0.02, 0.2, 0.18, 0.039, 0.353, 0.29, 0.078, 0.51},
+    {"purple", "URSTA_THEME_PRESET_PURPLE", 0.518, 0.230, 0.920, 0.917, 0.441, 0.980, 0.066, 0.019, 0.130, 0.212, 0.073, 0.405, 0.516, 0.162, 0.864},
+    {"violet", "URSTA_THEME_PRESET_VIOLET", 0.748, 0.230, 0.920, 0.980, 0.441, 0.863, 0.102, 0.019, 0.130, 0.322, 0.073, 0.405, 0.707, 0.162, 0.864},
+    {"lavender", "URSTA_THEME_PRESET_LAVENDER", 0.403, 0.230, 0.920, 0.827, 0.441, 0.980, 0.047, 0.019, 0.130, 0.155, 0.073, 0.405, 0.420, 0.162, 0.864},
+    {"indigo", "URSTA_THEME_PRESET_INDIGO", 0.230, 0.230, 0.920, 0.693, 0.441, 0.980, 0.019, 0.019, 0.130, 0.073, 0.073, 0.405, 0.277, 0.162, 0.864},
+    {"navy", "URSTA_THEME_PRESET_NAVY", 0.230, 0.437, 0.920, 0.531, 0.441, 0.980, 0.015, 0.041, 0.100, 0.056, 0.133, 0.313, 0.131, 0.178, 0.702},
+    {"ocean", "URSTA_THEME_PRESET_OCEAN", 0.230, 0.633, 0.920, 0.441, 0.504, 0.980, 0.019, 0.084, 0.130, 0.073, 0.267, 0.405, 0.162, 0.382, 0.864},
+    {"sky", "URSTA_THEME_PRESET_SKY", 0.230, 0.782, 0.920, 0.441, 0.621, 0.980, 0.019, 0.108, 0.130, 0.073, 0.339, 0.405, 0.162, 0.506, 0.864},
+    {"teal", "URSTA_THEME_PRESET_TEAL", 0.230, 0.920, 0.897, 0.441, 0.746, 0.980, 0.019, 0.130, 0.127, 0.073, 0.405, 0.394, 0.162, 0.641, 0.864},
+    {"mint", "URSTA_THEME_PRESET_MINT", 0.230, 0.920, 0.690, 0.441, 0.908, 0.980, 0.019, 0.130, 0.093, 0.073, 0.405, 0.294, 0.162, 0.864, 0.659},
+    {"emerald", "URSTA_THEME_PRESET_EMERALD", 0.230, 0.920, 0.518, 0.441, 0.980, 0.917, 0.019, 0.130, 0.066, 0.073, 0.405, 0.212, 0.162, 0.864, 0.516},
+    {"forest", "URSTA_THEME_PRESET_FOREST", 0.230, 0.920, 0.322, 0.441, 0.980, 0.764, 0.015, 0.100, 0.026, 0.056, 0.313, 0.090, 0.131, 0.702, 0.287},
+    {"lime", "URSTA_THEME_PRESET_LIME", 0.552, 0.920, 0.230, 0.441, 0.980, 0.441, 0.071, 0.130, 0.019, 0.228, 0.405, 0.073, 0.315, 0.864, 0.162},
+    {"olive", "URSTA_THEME_PRESET_OLIVE", 0.828, 0.920, 0.230, 0.657, 0.980, 0.441, 0.116, 0.130, 0.019, 0.361, 0.405, 0.073, 0.545, 0.864, 0.162},
+    {"gold", "URSTA_THEME_PRESET_GOLD", 0.920, 0.759, 0.230, 0.854, 0.980, 0.441, 0.100, 0.080, 0.015, 0.313, 0.253, 0.056, 0.702, 0.582, 0.131},
+    {"amber", "URSTA_THEME_PRESET_AMBER", 0.920, 0.621, 0.230, 0.962, 0.980, 0.441, 0.130, 0.082, 0.019, 0.405, 0.261, 0.073, 0.864, 0.603, 0.162},
+    {"sunset", "URSTA_THEME_PRESET_SUNSET", 0.920, 0.460, 0.230, 0.980, 0.872, 0.441, 0.130, 0.057, 0.019, 0.405, 0.183, 0.073, 0.864, 0.468, 0.162},
+    {"coral", "URSTA_THEME_PRESET_CORAL", 0.920, 0.322, 0.230, 0.980, 0.764, 0.441, 0.130, 0.034, 0.019, 0.405, 0.117, 0.073, 0.864, 0.353, 0.162},
+    {"crimson", "URSTA_THEME_PRESET_CRIMSON", 0.920, 0.230, 0.403, 0.980, 0.558, 0.441, 0.130, 0.019, 0.047, 0.405, 0.073, 0.155, 0.864, 0.162, 0.191},
+    {"pink", "URSTA_THEME_PRESET_PINK", 0.920, 0.230, 0.632, 0.980, 0.441, 0.504, 0.130, 0.019, 0.084, 0.405, 0.073, 0.267, 0.864, 0.162, 0.382},
+    {"magenta", "URSTA_THEME_PRESET_MAGENTA", 0.920, 0.230, 0.863, 0.980, 0.441, 0.684, 0.130, 0.019, 0.121, 0.405, 0.073, 0.377, 0.864, 0.162, 0.574},
+    {"custom", "URSTA_THEME_PRESET_CUSTOM", 0.486, 0.227, 0.929, 0.753, 0.518, 0.988, 0.051, 0.010, 0.100, 0.166, 0.036, 0.325, 0.333, 0.090, 0.689},
 };
 static const NSUInteger kUrstaThemePresetCount = sizeof(kUrstaThemePresets) / sizeof(kUrstaThemePresets[0]);
 
@@ -151,7 +151,7 @@ static UIImage *UrstaThemePresetSwatchImage(const UrstaThemePreset *preset) {
             (__bridge id)[UIColor colorWithRed:preset->midRed green:preset->midGreen blue:preset->midBlue alpha:1.0].CGColor,
             (__bridge id)[UIColor colorWithRed:preset->bottomRed green:preset->bottomGreen blue:preset->bottomBlue alpha:1.0].CGColor,
         ];
-        CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
+        CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, (const CGFloat[]){0.0, 0.42, 1.0});
         CGContextDrawLinearGradient(context.CGContext, gradient,
                                     CGPointMake(0, 0), CGPointMake(size.width, size.height), 0);
         CGGradientRelease(gradient);
@@ -382,14 +382,54 @@ static void UrstaThemeRemoveDarkOverride(UIView *view) {
 // its newer value is adopted as the original on the next apply and wins
 // on removal.
 
+static NSArray<UIColor *> *UrstaThemeGradientColorsForView(UIView *view);
+
+// Sample the 3-stop gradient (locations 0 / 0.42 / 1, matching the
+// gradient layer) at a vertical position. Direct paint used to return
+// the middle stop for every surface, so the whole screen read as one
+// flat layer (ابو العبد 2026-12-15: RyukGram's purple is clearly
+// divided dark-top -> vivid-bottom, ours was one flat red). Sampling by
+// each surface's on-screen Y restores that division.
+static UIColor *UrstaThemeSampleGradientColor(NSArray<UIColor *> *colors, CGFloat t) {
+    if (colors.count == 0) return nil;
+    if (colors.count == 1) return colors.firstObject;
+    t = MIN(1.0, MAX(0.0, t));
+    static const CGFloat locations[3] = {0.0, 0.42, 1.0};
+    NSUInteger segment = 0;
+    if (colors.count == 3 && t > locations[1]) segment = 1;
+    CGFloat start = colors.count == 3 ? locations[segment]
+                                      : (CGFloat)segment / (colors.count - 1);
+    CGFloat end = colors.count == 3 ? locations[segment + 1]
+                                    : (CGFloat)(segment + 1) / (colors.count - 1);
+    CGFloat fraction = end > start ? (t - start) / (end - start) : 0.0;
+    fraction = MIN(1.0, MAX(0.0, fraction));
+    CGFloat r1 = 0, g1 = 0, b1 = 0, a1 = 0, r2 = 0, g2 = 0, b2 = 0, a2 = 0;
+    if (![colors[segment] getRed:&r1 green:&g1 blue:&b1 alpha:&a1] ||
+        ![colors[segment + 1] getRed:&r2 green:&g2 blue:&b2 alpha:&a2])
+        return colors[segment];
+    return [UIColor colorWithRed:r1 + (r2 - r1) * fraction
+                           green:g1 + (g2 - g1) * fraction
+                            blue:b1 + (b2 - b1) * fraction
+                           alpha:a1 + (a2 - a1) * fraction];
+}
+
+// Vertical position of a view's centre on screen, 0 (top) .. 1 (bottom).
+static CGFloat UrstaThemeGradientTForView(UIView *view) {
+    UIWindow *window = view.window;
+    if (!view || !window || window.bounds.size.height <= 0 ||
+        view.bounds.size.height <= 0)
+        return 0.42;
+    CGRect frame = [view convertRect:view.bounds toView:window];
+    return MIN(1.0, MAX(0.0, CGRectGetMidY(frame) / window.bounds.size.height));
+}
+
 static UIColor *UrstaThemeBarBackgroundColor(BOOL isTabBar) {
-    // The preset's middle gradient stop (tab bar a touch lighter) so the
-    // bars read as raised surfaces over the background.
-    const UrstaThemePreset *preset = UrstaThemeCurrentPreset();
-    CGFloat lift = isTabBar ? 0.05 : 0.0;
-    return [UIColor colorWithRed:MIN(1.0, preset->midRed + lift)
-                           green:MIN(1.0, preset->midGreen + lift)
-                            blue:MIN(1.0, preset->midBlue + lift) alpha:1.0];
+    // Bars take the gradient color at their own height: navigation bar
+    // near the dark top stop, tab bar near the vivid bottom stop, so
+    // the division continues through the bars instead of both sitting
+    // on the flat middle color.
+    return UrstaThemeSampleGradientColor(UrstaThemeGradientColorsForView(nil),
+                                         isTabBar ? 0.98 : 0.03);
 }
 
 // Unselected tab items / secondary bar content on the themed bars.
@@ -400,7 +440,7 @@ static UIColor *UrstaThemeBarSecondaryColor(void) {
 static CAGradientLayer *UrstaThemePurpleGradientLayer(void) {
     CAGradientLayer *layer = [CAGradientLayer layer];
     layer.name = @"ursta.theme.gradient";
-    layer.locations = @[ @0.0, @0.55, @1.0 ];
+    layer.locations = @[ @0.0, @0.42, @1.0 ];
     layer.startPoint = CGPointMake(0.5, 0.0);
     layer.endPoint = CGPointMake(0.5, 1.0);
     layer.opaque = YES;
@@ -461,8 +501,8 @@ static NSArray<UIColor *> *UrstaThemeGradientColorsForView(UIView *view) {
         UIColor *base = UrstaThemeColorFromHex(
             [SPKUtils getStringPref:[@"ursta_theme_surface_" stringByAppendingString:surface]]);
         if (base) {
-            return @[UrstaThemeScaledColor(base, 0.35), UrstaThemeScaledColor(base, 0.65),
-                     UrstaThemeScaledColor(base, 1.0)];
+            return @[UrstaThemeScaledColor(base, 0.22), UrstaThemeScaledColor(base, 0.58),
+                     UrstaThemeScaledColor(base, 1.12)];
         }
     }
     if (strcmp(preset->identifier, "custom") == 0) {
@@ -471,8 +511,8 @@ static NSArray<UIColor *> *UrstaThemeGradientColorsForView(UIView *view) {
         UIColor *bottom = UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_bottom"]);
         if (top || mid || bottom) {
             UIColor *fallbackMid = mid ?: top ?: bottom;
-            return @[top ?: UrstaThemeScaledColor(fallbackMid, 0.5), fallbackMid,
-                     bottom ?: UrstaThemeScaledColor(fallbackMid, 1.4)];
+            return @[top ?: UrstaThemeScaledColor(fallbackMid, 0.4), fallbackMid,
+                     bottom ?: UrstaThemeScaledColor(fallbackMid, 1.5)];
         }
     }
     return @[
@@ -482,8 +522,9 @@ static NSArray<UIColor *> *UrstaThemeGradientColorsForView(UIView *view) {
     ];
 }
 
-// Direct-paint color for a surface: the gradient's middle stop for that
-// view (per-page color if set, custom designer, else preset). Transparency
+// Direct-paint color for a surface: the gradient sampled at that view's
+// on-screen height (per-page color if set, custom designer, else preset).
+// Transparency
 // never reached Instagram's opaque surfaces on device (feed stayed pure
 // black, only the tab bar themed), so large neutral backdrops are painted
 // this color outright; the gradient/wallpaper container remains behind.
@@ -568,8 +609,23 @@ static UIColor *UrstaThemePaintColorForView(UIView *view) {
             return [UIColor colorWithWhite:0.0 alpha:0.28];
         return [UIColor clearColor];
     }
-    NSArray<UIColor *> *colors = UrstaThemeGradientColorsForView(view);
-    return colors.count > 1 ? colors[1] : colors.firstObject;
+    // A tall full-width backdrop painted one sampled color would cover
+    // the screen with a single flat layer. When a gradient container
+    // sits on it or an ancestor, clear it instead so the container's
+    // divided gradient shows; smaller surfaces sample the gradient at
+    // their own on-screen height, so top surfaces are dark and bottom
+    // surfaces vivid, like RyukGram.
+    if (view && view.window &&
+        view.bounds.size.height >= 0.65 * view.window.bounds.size.height &&
+        view.bounds.size.width >= 0.85 * view.window.bounds.size.width) {
+        for (UIView *ancestor = view; ancestor && ![ancestor isKindOfClass:[UIWindow class]];
+             ancestor = ancestor.superview) {
+            if (UrstaThemeStateForView(ancestor, NO)[kUrstaThemeGradientContainer])
+                return [UIColor clearColor];
+        }
+    }
+    return UrstaThemeSampleGradientColor(UrstaThemeGradientColorsForView(view),
+                                         UrstaThemeGradientTForView(view));
 }
 static BOOL UrstaThemePaintingInternal;
 static void UrstaThemeRefreshGradientColors(CAGradientLayer *layer) {
