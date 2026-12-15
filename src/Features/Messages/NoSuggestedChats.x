@@ -6,16 +6,19 @@
 
 %hook IGDirectInboxHeaderSectionController
 - (id)viewModel {
-    if ([[%orig title] isEqualToString:@"Suggested"]) {
-
-        if ([SPKUtils getBoolPref:@"msgs_hide_suggested_chats"]) {
+    // Single %orig call (it used to run twice) and a type-checked title.
+    id model = %orig;
+    @try {
+        id title = [model respondsToSelector:@selector(title)] ? [model title] : nil;
+        if ([title isKindOfClass:[NSString class]] &&
+            [(NSString *)title isEqualToString:@"Suggested"] &&
+            [SPKUtils getBoolPref:@"msgs_hide_suggested_chats"]) {
             SPKLog(@"General", @"[Sparkle] Hiding suggested chats (header: channels tab)");
-
             return nil;
         }
+    } @catch (__unused NSException *exception) {
     }
-
-    return %orig;
+    return model;
 }
 %end
 

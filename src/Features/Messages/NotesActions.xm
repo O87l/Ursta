@@ -378,9 +378,21 @@ static UIControl *SPKNotesBuildRow(Class builderClass, Class itemViewClass, UIVi
     return wrapper;
 }
 
+static void SPKNotesPrismLayoutInject(id self);
+
 static void SPKNotesPrismLayout(id self, SEL _cmd) {
     if (orig_SPKNotesPrismLayout)
         orig_SPKNotesPrismLayout(self, _cmd);
+    // Installed for every prism menu (copy-note-text defaults ON), so this
+    // runs in DM long-press menus too; injection failures must not crash
+    // layout.
+    @try {
+        SPKNotesPrismLayoutInject(self);
+    } @catch (__unused NSException *exception) {
+    }
+}
+
+static void SPKNotesPrismLayoutInject(id self) {
 
     if (objc_getAssociatedObject(self, kSPKNotesWrapperKey))
         return; // already injected
@@ -478,11 +490,18 @@ static CGSize SPKNotesPrismSizeThatFits(id self, SEL _cmd, CGSize size) {
 
 static void SPKNotesPrismWillMoveToWindow(id self, SEL _cmd, id window) {
     if (!window) {
-        NSArray<UIView *> *wrappers = objc_getAssociatedObject(self, kSPKNotesWrapperKey);
-        for (UIView *wrapper in wrappers)
-            [wrapper removeFromSuperview];
-        objc_setAssociatedObject(self, kSPKNotesWrapperKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        objc_setAssociatedObject(self, kSPKNotesExtraHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        @try {
+            NSArray<UIView *> *wrappers = objc_getAssociatedObject(self, kSPKNotesWrapperKey);
+            if ([wrappers isKindOfClass:[NSArray class]]) {
+                for (UIView *wrapper in wrappers) {
+                    if ([wrapper isKindOfClass:[UIView class]])
+                        [wrapper removeFromSuperview];
+                }
+            }
+            objc_setAssociatedObject(self, kSPKNotesWrapperKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(self, kSPKNotesExtraHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } @catch (__unused NSException *exception) {
+        }
     }
     if (orig_SPKNotesPrismWillMoveToWindow)
         orig_SPKNotesPrismWillMoveToWindow(self, _cmd, window);

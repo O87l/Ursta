@@ -7,7 +7,11 @@ static id SPKValueForSelectorOrKey(id object, NSString *name) {
 
     SEL selector = NSSelectorFromString(name);
     if ([object respondsToSelector:selector]) {
-        return ((id (*)(id, SEL))objc_msgSend)(object, selector);
+        @try {
+            return ((id (*)(id, SEL))objc_msgSend)(object, selector);
+        } @catch (__unused NSException *exception) {
+            return nil;
+        }
     }
 
     @try {
@@ -98,13 +102,23 @@ static NSArray *SPKFilterFriendsMapObjectsForDataSource(id dataSource, id adapte
 
 %hook IGDirectNotesTrayRowCell
 - (id)listAdapterObjects {
-    return SPKFilterFriendsMapObjects(%orig());
+    id objects = %orig();
+    @try {
+        return SPKFilterFriendsMapObjects(objects);
+    } @catch (__unused NSException *exception) {
+        return objects;
+    }
 }
 %end
 
 %hook _TtC24IGDirectNotesTrayUISwift42IGDirectNotesTrayCellListAdapterDataSource
 - (id)objectsForListAdapter:(id)adapter {
-    return SPKFilterFriendsMapObjectsForDataSource(self, adapter, %orig());
+    id objects = %orig();
+    @try {
+        return SPKFilterFriendsMapObjectsForDataSource(self, adapter, objects);
+    } @catch (__unused NSException *exception) {
+        return objects;
+    }
 }
 %end
 

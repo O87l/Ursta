@@ -48,22 +48,47 @@ static unsigned long long SPKPresenceRefreshInterval(void) {
     return (unsigned long long)configured;
 }
 
+// Width/type-checked _interval access: if IG retypes the ivar (Double,
+// Int32, Swift optional) an unchecked 8-byte write corrupts the
+// neighbouring ivar in a scheduler that drives presence for the session.
+static Ivar SPKSchedulerIntervalIvar(id scheduler, char *outType) {
+    if (!scheduler || object_isClass(scheduler))
+        return NULL;
+    Ivar ivar = class_getInstanceVariable(object_getClass(scheduler), "_interval");
+    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
+    if (!type)
+        return NULL;
+    switch (type[0]) {
+    case 'q': case 'Q': case 'l': case 'L': case 'i': case 'I':
+        if (outType)
+            *outType = type[0];
+        return ivar;
+    default:
+        return NULL;
+    }
+}
+
 static unsigned long long SPKSchedulerStoredInterval(id scheduler) {
-    if (!scheduler)
-        return 0;
-    Ivar intervalIvar = class_getInstanceVariable([scheduler class], "_interval");
+    char type = 0;
+    Ivar intervalIvar = SPKSchedulerIntervalIvar(scheduler, &type);
     if (!intervalIvar)
         return 0;
-    return *(unsigned long long *)((uint8_t *)(__bridge void *)scheduler + ivar_getOffset(intervalIvar));
+    const char *base = (const char *)(__bridge void *)scheduler + ivar_getOffset(intervalIvar);
+    if (type == 'i' || type == 'I')
+        return (unsigned long long)*(const unsigned int *)base;
+    return *(const unsigned long long *)base;
 }
 
 static BOOL SPKSchedulerSetStoredInterval(id scheduler, unsigned long long interval) {
-    if (!scheduler)
-        return NO;
-    Ivar intervalIvar = class_getInstanceVariable([scheduler class], "_interval");
+    char type = 0;
+    Ivar intervalIvar = SPKSchedulerIntervalIvar(scheduler, &type);
     if (!intervalIvar)
         return NO;
-    *(unsigned long long *)((uint8_t *)(__bridge void *)scheduler + ivar_getOffset(intervalIvar)) = interval;
+    char *base = (char *)(__bridge void *)scheduler + ivar_getOffset(intervalIvar);
+    if (type == 'i' || type == 'I')
+        *(unsigned int *)base = (unsigned int)interval;
+    else
+        *(unsigned long long *)base = interval;
     return YES;
 }
 
@@ -80,8 +105,10 @@ static void SPKTrackScheduler(id scheduler, unsigned long long originalInterval)
                              &kSPKSchedulerOriginalIntervalKey,
                              @(originalInterval),
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    @synchronized(sSPKSchedulers) {
-        [sSPKSchedulers addObject:scheduler];
+    if (sSPKSchedulers) {
+        @synchronized(sSPKSchedulers) {
+            [sSPKSchedulers addObject:scheduler];
+        }
     }
 }
 
@@ -213,7 +240,10 @@ static void SPKAccurateLogGraceOverrideOnce(BOOL cachedGetter) {
 }
 
 - (void)start {
-    SPKApplyConfiguredIntervalToScheduler(self, NO, @"start");
+    @try {
+        SPKApplyConfiguredIntervalToScheduler(self, NO, @"start");
+    } @catch (__unused NSException *exception) {
+    }
     %orig;
     objc_setAssociatedObject(self, &kSPKSchedulerStartedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }

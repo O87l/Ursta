@@ -117,6 +117,8 @@ BOOL UrstaMsgIsChatHidden(NSString *threadId) {
 }
 
 void UrstaMsgAddHiddenChatEntry(NSDictionary *entry) {
+    if (![entry isKindOfClass:[NSDictionary class]])
+        return;
     NSString *threadId = UrstaMsgTrimmedString(entry[@"threadId"]);
     if (threadId.length == 0)
         return;
@@ -201,7 +203,12 @@ NSArray *UrstaMsgFilterInboxObjects(NSArray *objects) {
 
     NSMutableArray *filtered = [NSMutableArray arrayWithCapacity:objects.count];
     for (id object in objects) {
-        SPKDirectThreadContext *context = SPKDirectThreadContextFromInboxViewModel(object);
+        SPKDirectThreadContext *context = nil;
+        @try {
+            context = SPKDirectThreadContextFromInboxViewModel(object);
+        } @catch (__unused NSException *exception) {
+            context = nil;
+        }
         // Rows we cannot identify as a thread (headers, notes tray, upsells)
         // always stay: dropping unknown rows is how inbox layouts break.
         if (context.threadId.length == 0) {

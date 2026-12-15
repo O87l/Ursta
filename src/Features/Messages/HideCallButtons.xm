@@ -26,17 +26,53 @@ static BOOL SPKViewContainsHiddenDirectCallButton(UIView *rootView) {
     return NO;
 }
 
+static BOOL SPKHideCallButtonsAnyEnabled(void) {
+    return [SPKUtils getBoolPref:@"msgs_hide_audio_call_btn"] ||
+           [SPKUtils getBoolPref:@"msgs_hide_video_call_btn"];
+}
+
+static BOOL SPKViewContainsDirectCallButton(UIView *rootView) {
+    if (!rootView)
+        return NO;
+    Class callButtonClass = NSClassFromString(@"IGDirectCallButton");
+    if (!callButtonClass)
+        return NO;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:rootView];
+    while (queue.count > 0) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        if ([view isKindOfClass:callButtonClass])
+            return YES;
+        [queue addObjectsFromArray:view.subviews];
+    }
+    return NO;
+}
+
 static NSArray<UIBarButtonItem *> *SPKFilterHiddenDirectCallBarButtonItems(NSArray<UIBarButtonItem *> *items) {
-    if (items.count == 0)
+    if (![items isKindOfClass:[NSArray class]] || items.count == 0 ||
+        !SPKHideCallButtonsAnyEnabled())
         return items;
 
-    return [items filteredArrayUsingPredicate:
-                      [NSPredicate predicateWithBlock:^BOOL(UIBarButtonItem *item, NSDictionary *_) {
-                          return !SPKShouldHideDirectCallButton(item.customView);
-                      }]];
+    @try {
+        return [items filteredArrayUsingPredicate:
+                          [NSPredicate predicateWithBlock:^BOOL(id item, NSDictionary *_) {
+                              if (![item isKindOfClass:[UIBarButtonItem class]])
+                                  return YES;
+                              return !SPKShouldHideDirectCallButton(((UIBarButtonItem *)item).customView);
+                          }]];
+    } @catch (__unused NSException *exception) {
+        return items;
+    }
 }
 
 static void SPKRepackNavigationBarPlatters(UIView *container) {
+    // These hooks install unconditionally, so this runs inside
+    // IGNavigationBar layout on every DM open even with both prefs off.
+    // Touch nothing unless this bar actually carries a call button —
+    // resetting hidden/transform on every platter of every bar fights
+    // UIKit's own bar layout for no benefit.
+    if (!SPKViewContainsDirectCallButton(container))
+        return;
     NSMutableArray<UIView *> *platters = [NSMutableArray array];
     for (UIView *subview in container.subviews) {
         if ([NSStringFromClass(subview.class) isEqualToString:@"_UINavigationBarPlatterView"]) {
@@ -99,8 +135,11 @@ static void SPKRepackNavigationBarPlatters(UIView *container) {
     %orig;
     SPK_PERF_SCOPE(@"HideCallButtons.didMoveToWindow");
     UIView *button = (UIView *)self;
-    if (button.window && SPKShouldHideDirectCallButton(button)) {
-        button.hidden = YES;
+    @try {
+        if (button.window && SPKShouldHideDirectCallButton(button)) {
+            button.hidden = YES;
+        }
+    } @catch (__unused NSException *exception) {
     }
 }
 
@@ -109,7 +148,15 @@ static void SPKRepackNavigationBarPlatters(UIView *container) {
 %hook IGTallNavigationBarView
 
 - (void)setRightBarButtonItems:(NSArray<UIBarButtonItem *> *)items {
-    %orig(SPKFilterHiddenDirectCallBarButtonItems(items));
+    // Another hook (seen button) also wraps this setter; whichever order
+    // they chain in, a failure here must hand IG its original items.
+    NSArray<UIBarButtonItem *> *filtered = items;
+    @try {
+        filtered = SPKFilterHiddenDirectCallBarButtonItems(items);
+    } @catch (__unused NSException *exception) {
+        filtered = items;
+    }
+    %orig(filtered);
 }
 
 %end
@@ -119,16 +166,18 @@ static void SPKRepackNavigationBarPlatters(UIView *container) {
 - (void)layoutSubviews {
     %orig;
     SPK_PERF_SCOPE(@"HideCallButtons.layoutSubviews");
-
-    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:(UIView *)self];
-    while (queue.count > 0) {
-        UIView *view = queue.firstObject;
-        [queue removeObjectAtIndex:0];
-        if ([NSStringFromClass(view.class) containsString:@"NavigationBarPlatterContainer"]) {
-            SPKRepackNavigationBarPlatters(view);
-            break;
+    @try {
+        NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:(UIView *)self];
+        while (queue.count > 0) {
+            UIView *view = queue.firstObject;
+            [queue removeObjectAtIndex:0];
+            if ([NSStringFromClass(view.class) containsString:@"NavigationBarPlatterContainer"]) {
+                SPKRepackNavigationBarPlatters(view);
+                break;
+            }
+            [queue addObjectsFromArray:view.subviews];
         }
-        [queue addObjectsFromArray:view.subviews];
+    } @catch (__unused NSException *exception) {
     }
 }
 

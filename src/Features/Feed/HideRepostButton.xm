@@ -41,22 +41,39 @@ static void SPKHideFeedRepostButtons(id view) {
 // MARK: - Reels repost rail repair
 //
 // Defect (2026-12-15, IG 458): the reels rail showed the repost COUNT (44)
-// with no repost icon, and 2.7.1's force-visible did not take. Two dead
-// paths explain that:
+// with no repost icon; 2.7.1's force-visible and 2.7.2's injected
+// fallback both failed to put an icon on screen. Why the fallback could
+// silently not show, and what now guards each path:
 //   1. The shouldShowRepostButton hook was a plain %hook on
 //      IGSundialViewerUFIViewModel. Like the vertical UFI itself (IG 436+),
 //      that class is Swift-mangled on current IG, so Logos resolved nil and
-//      the hook silently never installed. It is now bound to a runtime-
-//      resolved class (and skipped, without burning the install, if the
-//      class is absent).
+//      the hook silently never installed. It is bound to a runtime-
+//      resolved class (skipped, without burning the install, if absent).
 //   2. Unhiding the native button only helps if IG actually created it.
 //      When the native gate says no, the icon button is never added (the
 //      count is a separate lazy button, which is why the number stayed).
-//      So when no visible native icon exists on a laid-out rail, we inject
-//      our own repost button over the repost slot (anchored to the native
-//      button's frame if present, else directly above the count) wired to
-//      the UFI's own didTapRepostButton handler. It removes itself the
-//      moment a real native icon appears.
+//   3. The old native-visible test was too lax: a native button that
+//      exists in the hierarchy with an image and a >=8pt frame counted
+//      as "visible" even if its centre sat outside the UFI's bounds, its
+//      imageView was collapsed to zero, or it was stacked exactly under
+//      the count — each renders as count-without-icon while suppressing
+//      the injected fallback. The test below checks all three.
+//   4. The old bounds gate (UFI height >= 120) could block injection
+//      forever on a compact/overflow rail layout. Injection is now
+//      anchor-driven: it proceeds as soon as the count, the native
+//      button, or the neighbouring rail icons give a real slot.
+//   5. The icon-scan slot fallback counted our own Ursta button (above
+//      Like) as a rail icon, shifting the like/comment/repost indices.
+//      Ursta tags are excluded from the scan.
+//   6. Ensure only ran from this file's UFI hooks plus a one-shot
+//      didMoveToWindow fallback; if this group failed to bind (a nil
+//      class elsewhere in the group), nothing retried after layout.
+//      ReelsActionButton.xm now also calls Ensure on every UFI layout.
+// So: prefer the native icon (unhide + retint), else inject exactly one
+// repost button over the repost slot (native frame if usable, else
+// directly above the count, else the comment/send gap) wired to the
+// UFI's own didTapRepostButton handler. It removes itself the moment a
+// real native icon appears.
 
 static NSInteger const kSPKUrstaRepostButtonTag = 921344;
 static CGFloat const kSPKUrstaRepostButtonSize = 44.0;
@@ -96,14 +113,22 @@ static UIView *SPKReelsRailViewForNames(id ufi, NSArray<NSString *> *selectorNam
 }
 
 static UIView *SPKReelsNativeRepostButton(id ufi) {
-    return SPKReelsRailViewForNames(ufi, @[ @"repostButton" ],
-                                    @[ @"repostButton", @"_repostButton",
-                                       @"lazyRepostButton", @"_lazyRepostButton" ]);
+    // ufi-prefixed names mirror the known ufiLikeButton; container names
+    // mirror the feed bar's _lazyRepostButtonContainer. First hit wins,
+    // and every candidate is unwrapped from its lazy container.
+    return SPKReelsRailViewForNames(ufi, @[ @"ufiRepostButton", @"repostButton" ],
+                                    @[ @"_ufiRepostButton", @"ufiRepostButton",
+                                       @"repostButton", @"_repostButton",
+                                       @"lazyRepostButton", @"_lazyRepostButton",
+                                       @"_lazyRepostButtonContainer",
+                                       @"lazyRepostButtonContainer" ]);
 }
 
 static UIView *SPKReelsRepostCountView(id ufi) {
-    return SPKReelsRailViewForNames(ufi, @[ @"repostCountButton", @"lazyRepostCountButton" ],
-                                    @[ @"lazyRepostCountButton", @"_lazyRepostCountButton",
+    return SPKReelsRailViewForNames(ufi, @[ @"ufiRepostCountButton", @"repostCountButton",
+                                            @"lazyRepostCountButton" ],
+                                    @[ @"_ufiRepostCountButton", @"ufiRepostCountButton",
+                                       @"lazyRepostCountButton", @"_lazyRepostCountButton",
                                        @"repostCountButton", @"_repostCountButton" ]);
 }
 
@@ -148,17 +173,26 @@ static void SPKUnhideReelsRepostButton(UIView *ufi, UIView *button) {
         imageView.hidden = NO;
         if (imageView.alpha < 0.01)
             imageView.alpha = 1.0;
-        UIColor *tint = imageView.tintColor ?: button.tintColor;
+        // tintColor is never nil (it inherits), so the old `?:` fallback
+        // never fired; judge the effective tint directly. A template
+        // glyph tinted clear/near-black on video is invisible.
+        UIColor *tint = imageView.tintColor;
         CGFloat r = 0, g = 0, b = 0, a = 0;
         if (!tint || ([tint getRed:&r green:&g blue:&b alpha:&a] &&
                       (a < 0.05 || (r < 0.05 && g < 0.05 && b < 0.05)))) {
             button.tintColor = [UIColor whiteColor];
             imageView.tintColor = [UIColor whiteColor];
         }
+        // A collapsed imageView (zero frame inside a sized button) is
+        // another count-without-icon shape; let the button lay it out.
+        if (imageView.image && CGRectGetHeight(imageView.frame) < 8.0)
+            [button setNeedsLayout];
     }
 }
 
-static BOOL SPKReelsNativeRepostIconVisible(UIView *ufi, UIView *button) {
+// Strict on purpose (see header note 3): anything short of a glyph the
+// user can actually see must fall through to the injected button.
+static BOOL SPKReelsNativeRepostIconVisible(UIView *ufi, UIView *button, UIView *countView) {
     if (!button || !SPKViewIsDescendantOfView(button, ufi))
         return NO;
     for (UIView *current = button; current && current != ufi; current = current.superview) {
@@ -168,6 +202,29 @@ static BOOL SPKReelsNativeRepostIconVisible(UIView *ufi, UIView *button) {
     CGRect frame = [button convertRect:button.bounds toView:ufi];
     if (CGRectGetWidth(frame) < 8.0 || CGRectGetHeight(frame) < 8.0)
         return NO;
+    // Centre outside the rail = parked offscreen / collapsed slot, even
+    // though the button "exists" with an image.
+    CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+    if (!CGRectContainsPoint(CGRectInset(ufi.bounds, -2.0, -2.0), center))
+        return NO;
+    // Stacked exactly under the count: the number shows, the glyph
+    // doesn't (or is unreadable behind it).
+    if (countView && countView != button && SPKViewIsDescendantOfView(countView, ufi)) {
+        CGRect countFrame = [countView convertRect:countView.bounds toView:ufi];
+        if (CGRectGetHeight(countFrame) >= 6.0 &&
+            ABS(CGRectGetMidY(countFrame) - center.y) < 14.0)
+            return NO;
+    }
+    if ([button isKindOfClass:[UIButton class]]) {
+        UIImageView *imageView = ((UIButton *)button).imageView;
+        if (!imageView.image && ![((UIButton *)button) imageForState:UIControlStateNormal])
+            return SPKViewTreeHasImage(button, 0);
+        if (imageView.image && (imageView.hidden || imageView.alpha < 0.05 ||
+                                CGRectGetWidth(imageView.frame) < 8.0 ||
+                                CGRectGetHeight(imageView.frame) < 8.0))
+            return NO;
+        return YES;
+    }
     return SPKViewTreeHasImage(button, 0);
 }
 
@@ -198,14 +255,40 @@ static BOOL SPKTriggerReelsRepost(UIView *ufi) {
     return NO;
 }
 
+// Every injected repost button anywhere in the rail subtree (a stale
+// one nested by an earlier build must not survive as a duplicate).
+static NSArray<UIButton *> *SPKUrstaInjectedRepostButtons(UIView *ufi) {
+    NSMutableArray<UIButton *> *found = [NSMutableArray array];
+    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithArray:ufi.subviews];
+    while (stack.count > 0) {
+        UIView *sub = stack.lastObject;
+        [stack removeLastObject];
+        if (sub.tag == kSPKUrstaRepostButtonTag && [sub isKindOfClass:[UIButton class]])
+            [found addObject:(UIButton *)sub];
+        [stack addObjectsFromArray:sub.subviews];
+    }
+    return found;
+}
+
 static UIButton *SPKUrstaInjectedRepostButton(UIView *ufi) {
-    UIButton *existing = (UIButton *)[ufi viewWithTag:kSPKUrstaRepostButtonTag];
-    if ([existing isKindOfClass:[UIButton class]] && existing.superview == ufi)
-        return existing;
-    [existing removeFromSuperview];
+    UIButton *keeper = nil;
+    for (UIButton *candidate in SPKUrstaInjectedRepostButtons(ufi)) {
+        if (!keeper && candidate.superview == ufi) {
+            keeper = candidate;
+        } else {
+            [candidate removeFromSuperview];
+        }
+    }
+    if (keeper)
+        return keeper;
 
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.tag = kSPKUrstaRepostButtonTag;
+    // Frame-positioned on every layout pass; never constraint-driven, so
+    // a stack-view rail cannot collapse or relocate it.
+    button.translatesAutoresizingMaskIntoConstraints = YES;
+    button.userInteractionEnabled = YES;
+    button.layer.zPosition = 1000.0;
     UIImageSymbolConfiguration *config =
         [UIImageSymbolConfiguration configurationWithPointSize:27.0 weight:UIImageSymbolWeightSemibold];
     UIImage *icon = [UIImage systemImageNamed:@"arrow.2.squarepath" withConfiguration:config];
@@ -228,76 +311,94 @@ static UIButton *SPKUrstaInjectedRepostButton(UIView *ufi) {
     return button;
 }
 
-// Where the repost icon belongs, in UFI coordinates: over the native
-// button's own frame when it exists (image-less/hidden case), else
-// directly above the count, else in the gap between the 2nd and 3rd
-// visible rail icons (like / comment / [repost] / send), else mid-rail.
-static CGPoint SPKReelsRepostSlotCenter(UIView *ufi, UIView *nativeButton, UIView *countView) {
-    if (nativeButton && SPKViewIsDescendantOfView(nativeButton, ufi)) {
-        CGRect frame = [nativeButton convertRect:nativeButton.bounds toView:ufi];
-        if (CGRectGetHeight(frame) >= 20.0)
-            return CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
-    }
+// Where the repost icon belongs, in UFI coordinates: directly above the
+// count (native order: icon over its count), else over the native
+// button's own frame when that frame is actually on the rail, else in
+// the gap between the 2nd and 3rd visible native rail icons
+// (like / comment / [repost] / send). Returns NO when no anchor is laid
+// out yet — the caller waits for the next layout pass instead of
+// guessing (and instead of the old fixed bounds-height gate, which
+// could wait forever).
+static BOOL SPKReelsRepostSlotCenter(UIView *ufi, UIView *nativeButton, UIView *countView,
+                                     CGPoint *outCenter) {
     if (countView && SPKViewIsDescendantOfView(countView, ufi)) {
         CGRect frame = [countView convertRect:countView.bounds toView:ufi];
-        if (CGRectGetHeight(frame) >= 6.0)
-            return CGPointMake(CGRectGetMidX(frame),
-                               CGRectGetMinY(frame) - kSPKUrstaRepostButtonSize / 2.0);
+        if (CGRectGetHeight(frame) >= 6.0 && CGRectGetWidth(frame) >= 6.0) {
+            *outCenter = CGPointMake(CGRectGetMidX(frame),
+                                     CGRectGetMinY(frame) - kSPKUrstaRepostButtonSize / 2.0 + 2.0);
+            return YES;
+        }
+    }
+    if (nativeButton && SPKViewIsDescendantOfView(nativeButton, ufi)) {
+        CGRect frame = [nativeButton convertRect:nativeButton.bounds toView:ufi];
+        CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+        if (CGRectGetHeight(frame) >= 20.0 &&
+            CGRectContainsPoint(CGRectInset(ufi.bounds, -2.0, -2.0), center)) {
+            *outCenter = center;
+            return YES;
+        }
     }
     NSMutableArray<NSNumber *> *iconCentersY = [NSMutableArray array];
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithArray:ufi.subviews];
     while (stack.count > 0) {
         UIView *sub = stack.lastObject;
         [stack removeLastObject];
-        if (sub.tag == kSPKUrstaRepostButtonTag || sub.hidden || sub.alpha < 0.05)
+        // Exclude every Ursta-injected button (action 921342 above Like,
+        // toolbar/PiP 921343, this repost button 921344): counting our
+        // own button shifted the native icon indices and put the slot
+        // between Like and Comment.
+        if ((sub.tag >= 921341 && sub.tag <= 921345) || sub.hidden || sub.alpha < 0.05)
             continue;
         if ([sub isKindOfClass:[UIButton class]] && SPKViewTreeHasImage(sub, 0)) {
             CGRect frame = [sub convertRect:sub.bounds toView:ufi];
-            if (CGRectGetHeight(frame) >= 20.0 && CGRectGetWidth(frame) >= 20.0)
+            if (CGRectGetHeight(frame) >= 20.0 && CGRectGetWidth(frame) >= 20.0 &&
+                CGRectContainsPoint(ufi.bounds, CGPointMake(CGRectGetMidX(frame),
+                                                            CGRectGetMidY(frame))))
                 [iconCentersY addObject:@(CGRectGetMidY(frame))];
             continue;
         }
         [stack addObjectsFromArray:sub.subviews];
     }
     [iconCentersY sortUsingSelector:@selector(compare:)];
-    CGFloat centerX = CGRectGetMidX(ufi.bounds);
-    if (iconCentersY.count >= 3)
-        return CGPointMake(centerX, (iconCentersY[1].doubleValue + iconCentersY[2].doubleValue) / 2.0);
-    return CGPointMake(centerX, CGRectGetMidY(ufi.bounds));
+    if (iconCentersY.count >= 3) {
+        *outCenter = CGPointMake(CGRectGetMidX(ufi.bounds),
+                                 (iconCentersY[1].doubleValue + iconCentersY[2].doubleValue) / 2.0);
+        return YES;
+    }
+    return NO;
 }
 
 extern "C" void SPKUrstaEnsureReelsRepostRail(UIView *ufi) {
     if (![ufi isKindOfClass:[UIView class]])
         return;
-    UIButton *injected = (UIButton *)[ufi viewWithTag:kSPKUrstaRepostButtonTag];
-    if (![injected isKindOfClass:[UIButton class]])
-        injected = nil;
 
     if (SPKHideReelsRepostEnabled()) {
-        [injected removeFromSuperview];
+        for (UIButton *injected in SPKUrstaInjectedRepostButtons(ufi))
+            [injected removeFromSuperview];
         return;
     }
 
     UIView *nativeButton = SPKReelsNativeRepostButton(ufi);
     if (nativeButton)
         SPKUnhideReelsRepostButton(ufi, nativeButton);
-
-    if (SPKReelsNativeRepostIconVisible(ufi, nativeButton)) {
-        [injected removeFromSuperview];
-        return;
-    }
-
-    // Rail not laid out yet (pre-render / zero height): wait for a real
-    // layout pass instead of guessing a slot and flickering.
-    if (CGRectGetHeight(ufi.bounds) < 120.0 || CGRectGetWidth(ufi.bounds) < 30.0)
-        return;
-
     UIView *countView = SPKReelsRepostCountView(ufi);
     if (countView)
         SPKUnhideReelsRepostButton(ufi, countView);
 
+    if (SPKReelsNativeRepostIconVisible(ufi, nativeButton, countView)) {
+        for (UIButton *injected in SPKUrstaInjectedRepostButtons(ufi))
+            [injected removeFromSuperview];
+        return;
+    }
+
+    // No anchor laid out yet (pre-render): wait for the next layout
+    // pass. Anchor-driven, not bounds-driven — a compact rail whose
+    // icons overflow its bounds still gets its repost icon.
+    CGPoint center = CGPointZero;
+    if (!SPKReelsRepostSlotCenter(ufi, nativeButton, countView, &center))
+        return;
+
     UIButton *button = SPKUrstaInjectedRepostButton(ufi);
-    CGPoint center = SPKReelsRepostSlotCenter(ufi, nativeButton, countView);
     CGRect frame = CGRectMake(center.x - kSPKUrstaRepostButtonSize / 2.0,
                               center.y - kSPKUrstaRepostButtonSize / 2.0,
                               kSPKUrstaRepostButtonSize, kSPKUrstaRepostButtonSize);
@@ -305,6 +406,11 @@ extern "C" void SPKUrstaEnsureReelsRepostRail(UIView *ufi) {
         button.frame = frame;
     button.hidden = NO;
     button.alpha = 1.0;
+    button.userInteractionEnabled = YES;
+    // The slot can sit partly above the rail's top edge on compact
+    // layouts; never let the rail clip its own repost icon.
+    ufi.clipsToBounds = NO;
+    ufi.layer.masksToBounds = NO;
     if (ufi.subviews.lastObject != button)
         [ufi bringSubviewToFront:button];
 }

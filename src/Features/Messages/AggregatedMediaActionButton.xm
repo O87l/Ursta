@@ -251,6 +251,8 @@ static void SPKInstallAggregatedActionButton(UIView *titleView) {
     UIButton *button = existing;
     if (button == nil) {
         button = SPKActionButtonWithTag(titleView, kSPKAggregatedActionButtonTag);
+        if (![button isKindOfClass:[UIButton class]])
+            return;
         button.translatesAutoresizingMaskIntoConstraints = YES;
         SPKAggregatedRegisterRestyleObserver(button);
     }
@@ -317,10 +319,13 @@ static void SPKAggregatedForceSavable(UIViewController *controller) {
 - (void)layoutSubviews {
     %orig;
     SPK_PERF_SCOPE(@"AggregatedMediaActionButton.layoutSubviews");
-    if (SPKAggregatedActionButtonEnabled()) {
-        SPKInstallAggregatedActionButton((UIView *)self);
-    } else {
-        [[(UIView *)self viewWithTag:kSPKAggregatedActionButtonTag] removeFromSuperview];
+    @try {
+        if (SPKAggregatedActionButtonEnabled()) {
+            SPKInstallAggregatedActionButton((UIView *)self);
+        } else {
+            [[(UIView *)self viewWithTag:kSPKAggregatedActionButtonTag] removeFromSuperview];
+        }
+    } @catch (__unused NSException *exception) {
     }
 }
 %end

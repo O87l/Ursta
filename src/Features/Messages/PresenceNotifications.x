@@ -27,12 +27,20 @@ static NSNumber *SPKPresenceSamplePriorState(NSString *userPk) {
                         capabilities:(unsigned long long)capabilities
                        correlationId:(id)correlationId
                        isCloseFriend:(BOOL)isCloseFriend {
-    NSString *userPk = SPKStringFromValue(pk);
-    NSNumber *prior = SPKPresenceSamplePriorState(userPk);
+    NSString *userPk = nil;
+    NSNumber *prior = nil;
+    @try {
+        userPk = SPKStringFromValue(pk);
+        prior = SPKPresenceSamplePriorState(userPk);
+    } @catch (__unused NSException *exception) {
+    }
     %orig;
     SPKLog(@"Presence", @"[Sparkle Presence] raw update pk=%@ isActive=%d lastActivityAtMs=%f igPrior=%@",
            userPk, isActive, lastActivityAtMs, prior ?: @"unknown");
-    SPKPresenceHandleUpdate(userPk, isActive, lastActivityAtMs, prior);
+    @try {
+        SPKPresenceHandleUpdate(userPk, isActive, lastActivityAtMs, prior);
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 %end
@@ -53,12 +61,20 @@ static NSNumber *SPKPresenceSamplePriorState(NSString *userPk) {
                                 lastActivityAtMs:(double)lastActivityAtMs
                                     capabilities:(unsigned long long)capabilities
                                    correlationId:(id)correlationId {
-    NSString *userPk = SPKStringFromValue(pk);
-    NSNumber *prior = SPKPresenceSamplePriorState(userPk);
+    NSString *userPk = nil;
+    NSNumber *prior = nil;
+    @try {
+        userPk = SPKStringFromValue(pk);
+        prior = SPKPresenceSamplePriorState(userPk);
+    } @catch (__unused NSException *exception) {
+    }
     %orig;
     SPKLog(@"Presence", @"[Sparkle Presence] raw upc update pk=%@ isActive=%d lastActivityAtMs=%f igPrior=%@",
            userPk, isActive, lastActivityAtMs, prior ?: @"unknown");
-    SPKPresenceHandleUpdate(userPk, isActive, lastActivityAtMs, prior);
+    @try {
+        SPKPresenceHandleUpdate(userPk, isActive, lastActivityAtMs, prior);
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 %end
@@ -185,7 +201,8 @@ static void SPKPresenceHandleTypingStore(id store,
 
 - (void)userNotificationCenter:(id)center willPresentNotification:(UNNotification *)notification withCompletionHandler:(void (^)(UNNotificationPresentationOptions))handler {
     NSDictionary *userInfo = notification.request.content.userInfo;
-    if ([userInfo isKindOfClass:NSDictionary.class] && [userInfo[kSPKPresenceNotificationMarker] boolValue]) {
+    id marker = [userInfo isKindOfClass:NSDictionary.class] ? userInfo[kSPKPresenceNotificationMarker] : nil;
+    if ([marker respondsToSelector:@selector(boolValue)] && [marker boolValue]) {
         if (handler)
             handler(UNNotificationPresentationOptionNone);
         return;

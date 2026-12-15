@@ -146,6 +146,8 @@ static void SPKInstallDirectActionButton(UIViewController *controller) {
         return;
 
     button = SPKActionButtonWithTag(overlay, kSPKDirectActionButtonTag);
+    if (![button isKindOfClass:[UIButton class]])
+        return;
     SPKConfigureActionButton(button, SPKMessagesActionContext(controller));
 
     // Store the resolved media pointer for change detection on next call
@@ -193,8 +195,12 @@ static void SPKDirectReinstallActionButtonSoon(UIViewController *controller) {
     __weak UIViewController *weakController = controller;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *strongController = weakController;
-        if (strongController)
-            SPKInstallDirectActionButton(strongController);
+        if (strongController) {
+            @try {
+                SPKInstallDirectActionButton(strongController);
+            } @catch (__unused NSException *exception) {
+            }
+        }
     });
 }
 
@@ -204,7 +210,10 @@ static void SPKDirectReinstallActionButtonSoon(UIViewController *controller) {
 - (void)viewDidLayoutSubviews {
     %orig;
     SPK_PERF_SCOPE(@"MessagesActionButton.viewDidLayoutSubviews");
-    SPKDirectReinstallActionButtonSoon((UIViewController *)self);
+    @try {
+        SPKDirectReinstallActionButtonSoon((UIViewController *)self);
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 // Swiping between visual messages doesn't relayout the controller's view, so the
@@ -212,12 +221,18 @@ static void SPKDirectReinstallActionButtonSoon(UIViewController *controller) {
 // so these callbacks fire on every item change — reconfigure for the new item.
 - (void)storyPlayerMediaViewDidLoad:(id)load loadSource:(id)source networkRequestSummary:(id)summary {
     %orig;
-    SPKDirectReinstallActionButtonSoon((UIViewController *)self);
+    @try {
+        SPKDirectReinstallActionButtonSoon((UIViewController *)self);
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 - (void)storyPlayerMediaViewDidBeginPlayback:(id)playback {
     %orig;
-    SPKDirectReinstallActionButtonSoon((UIViewController *)self);
+    @try {
+        SPKDirectReinstallActionButtonSoon((UIViewController *)self);
+    } @catch (__unused NSException *exception) {
+    }
 }
 %end
 

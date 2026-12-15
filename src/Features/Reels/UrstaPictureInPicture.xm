@@ -10,8 +10,10 @@
 
 // Picture in Picture for reels and feed videos.
 //
-// A PiP button is added to the reels vertical UFI (above the action button
-// when that is enabled) and to the feed video overlay. Tapping it starts
+// Reels gets NO PiP button of its own (ابو العبد, 2026-12-15: one Ursta
+// button on the rail, everything else in its menu) — PiP is a menu item
+// on that button, via SPKUrstaTogglePiPFromReelsUFI below. The feed
+// video overlay keeps its button. Tapping it starts
 // AVPictureInPictureController on the video's own AVPlayerLayer, found by
 // walking the cell's layer tree — no Instagram private API is involved. If
 // no player layer is exposed but an AVPlayer can be probed from the view
@@ -28,11 +30,15 @@
 // without it PiP still starts inline but iOS may pause it in background.
 
 static NSString *const kUrstaPiPEnabledKey = @"ursta_pip_enabled";
-static NSInteger const kUrstaPiPReelsButtonTag = 921343;
+// Tag 921343 was shared with the (now removed) gold reels toolbar; the
+// reels PiP button that used it is gone too. The feed tag stays 921344
+// (CaptureHiding's tag list lives outside this file's edit scope); it
+// also tags the injected reels repost button, but the two live in
+// disjoint hierarchies (feed overlay vs reels UFI), and every lookup
+// here is scoped to its own host view.
 static NSInteger const kUrstaPiPFeedButtonTag = 921344;
 
 static const void *kUrstaPiPConstraintsInstalledKey = &kUrstaPiPConstraintsInstalledKey;
-static const void *kUrstaPiPBottomConstraintKey = &kUrstaPiPBottomConstraintKey;
 
 static BOOL UrstaPiPEnabled(void) {
     return [SPKUtils getBoolPref:kUrstaPiPEnabledKey];
@@ -326,35 +332,19 @@ static UIView *UrstaEnclosingReelCell(UIView *view) {
     return view.superview ?: view;
 }
 
-%group UrstaPiPHooks
-
-%hook IGSundialViewerVerticalUFI
-- (void)layoutSubviews {
-    %orig;
-    UIView *ufi = (UIView *)self;
-    UIButton *button = UrstaPiPMakeButton(ufi, kUrstaPiPReelsButtonTag, UrstaEnclosingReelCell(ufi));
-    if (!button)
-        return;
-    // Sit above the UFI column, clearing the Ursta action button when that
-    // occupies the first slot above the UFI.
-    CGFloat bottomOffset = [SPKUtils getBoolPref:@"reels_action_btn"] ? -54.0 : -5.0;
-    NSLayoutConstraint *bottomConstraint = objc_getAssociatedObject(button, kUrstaPiPBottomConstraintKey);
-    if (bottomConstraint) {
-        bottomConstraint.constant = bottomOffset;
-        return;
-    }
-    bottomConstraint = [button.bottomAnchor constraintEqualToAnchor:ufi.topAnchor constant:bottomOffset];
-    objc_setAssociatedObject(button, kUrstaPiPBottomConstraintKey, bottomConstraint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    ufi.clipsToBounds = NO;
-    ufi.layer.masksToBounds = NO;
-    [NSLayoutConstraint activateConstraints:@[
-        bottomConstraint,
-        [button.centerXAnchor constraintEqualToAnchor:ufi.centerXAnchor],
-        [button.widthAnchor constraintEqualToConstant:44.0],
-        [button.heightAnchor constraintEqualToConstant:44.0],
-    ]];
+// Menu entry point for the ONE Ursta rail button (ReelsActionButton.xm):
+// PiP lives in its menu instead of as a second scattered rail button.
+extern "C" BOOL SPKUrstaPiPEnabledForReelsMenu(void) {
+    return UrstaPiPEnabled();
 }
-%end
+
+extern "C" void SPKUrstaTogglePiPFromReelsUFI(UIView *ufi) {
+    if (!ufi)
+        return;
+    [[UrstaPiPManager shared] togglePiPFromSourceView:UrstaEnclosingReelCell(ufi)];
+}
+
+%group UrstaPiPHooks
 
 %hook IGVideoPlayerOverlayContainerView
 - (void)layoutSubviews {
@@ -385,16 +375,17 @@ extern "C" void SPKInstallUrstaPiPHooksIfEnabled(void) {
     if (!UrstaPiPEnabled())
         return;
 
-    Class ufiClass = SPKReelsVerticalUFIClass();
-    if (!ufiClass)
+    // Only the feed overlay hook remains; reels PiP is a menu item on
+    // the Ursta rail button and needs no hook. Bail without burning the
+    // once token if the overlay class is not registered yet.
+    Class overlayClass = SPKResolveIGClass(@"IGModernFeedVideoOverlays.IGVideoPlayerOverlayContainerView",
+                                           @"IGVideoPlayerOverlayContainerView");
+    if (!overlayClass)
         return;
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        %init(UrstaPiPHooks,
-              IGSundialViewerVerticalUFI = ufiClass,
-              IGVideoPlayerOverlayContainerView = SPKResolveIGClass(@"IGModernFeedVideoOverlays.IGVideoPlayerOverlayContainerView",
-                                                                     @"IGVideoPlayerOverlayContainerView"));
+        %init(UrstaPiPHooks, IGVideoPlayerOverlayContainerView = overlayClass);
         SPKLog(@"General", @"[Ursta] PiP installed");
     });
 }

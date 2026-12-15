@@ -1,4 +1,5 @@
 #import "../../InstagramHeaders.h"
+#import <objc/runtime.h>
 #import "../../Utils.h"
 #import "../../App/SPKPerfMeter.h"
 
@@ -28,6 +29,34 @@ static void SPKSafeSetValue(id obj, id value, NSString *key) {
 static id SPKSafeValue(id obj, NSString *key) {
     if (!obj || !key) return nil;
     @try { return [obj valueForKey:key]; } @catch (__unused NSException *e) { return nil; }
+}
+
+// MSHookIvar on a renamed/absent ivar reinterprets offset 0 (the isa
+// pointer) as the value — messaging that crashes, and @try cannot catch it.
+// Read object ivars through the type-checked helper and scalar ivars only
+// when the type encoding matches the width being read.
+static id SPKSafeObjectIvar(id obj, const char *name) {
+    return [SPKUtils getIvarForObj:obj name:name];
+}
+static long long SPKSafeIntegerIvar(id obj, const char *name, long long fallback) {
+    if (!obj || !name || object_isClass(obj))
+        return fallback;
+    Ivar ivar = class_getInstanceVariable(object_getClass(obj), name);
+    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
+    if (!type)
+        return fallback;
+    const char *base = (const char *)(__bridge void *)obj + ivar_getOffset(ivar);
+    switch (type[0]) {
+    case 'q': case 'l': return *(const long long *)base;
+    case 'Q': case 'L': return (long long)*(const unsigned long long *)base;
+    case 'i': return *(const int *)base;
+    case 'I': return *(const unsigned int *)base;
+    case 's': return *(const short *)base;
+    case 'S': return *(const unsigned short *)base;
+    case 'c': case 'B': return *(const signed char *)base;
+    case 'C': return *(const unsigned char *)base;
+    default: return fallback;
+    }
 }
 
 static inline BOOL SPKHideMetaAIGlobal(void) {
@@ -68,7 +97,10 @@ static inline BOOL SPKHideMetaAIGlobal(void) {
 // Meta AI in message composer
 %hook IGDirectCommandSystemListViewController
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
+    id originalObjs = %orig();
+    if (![originalObjs isKindOfClass:[NSArray class]] || !SPKHideMetaAIDirect())
+        return originalObjs;
+    @try {
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
 
     for (id obj in originalObjs) {
@@ -80,7 +112,7 @@ static inline BOOL SPKHideMetaAIGlobal(void) {
                 IGDirectCommandSystemViewModel *typedObj = (IGDirectCommandSystemViewModel *)obj;
                 IGDirectCommandSystemRow *cmdSystemRow = (IGDirectCommandSystemRow *)[typedObj row];
 
-                IGDirectCommandSystemResult *_commandResult_command = MSHookIvar<IGDirectCommandSystemResult *>(cmdSystemRow, "_commandResult_command");
+                IGDirectCommandSystemResult *_commandResult_command = SPKSafeObjectIvar(cmdSystemRow, "_commandResult_command");
 
                 if (_commandResult_command != nil) {
 
@@ -108,6 +140,9 @@ static inline BOOL SPKHideMetaAIGlobal(void) {
     }
 
     return [filteredObjs copy];
+    } @catch (__unused NSException *exception) {
+        return originalObjs;
+    }
 }
 %end
 
@@ -122,15 +157,14 @@ static inline BOOL SPKHideMetaAIGlobal(void) {
     if (SPKHideMetaAIDirect()) {
         SPKLog(@"General", @"[Sparkle] Hiding meta ai: suggested ai chats in direct inbox header");
 
-        @try {
-            [config setValue:0 forKey:@"shouldShowAIChatsEntrypointButton"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
+        // @NO, never setValue:0 — 0 is a nil pointer, and KVC nil into a
+        // scalar property throws. And never [config copy]: a config that
+        // does not copy cleanly on a new IG build hands the initializer a
+        // nil/wrong-typed config on a surface that opens constantly.
+        SPKSafeSetValue(config, @NO, @"shouldShowAIChatsEntrypointButton");
     }
 
-    return %orig(arg1, arg2, arg3, [config copy], arg5, arg6);
+    return %orig(arg1, arg2, arg3, config, arg5, arg6);
 }
 %end
 
@@ -148,17 +182,10 @@ static inline BOOL SPKHideMetaAIGlobal(void) {
     if (SPKHideMetaAIDirect()) {
         SPKLog(@"General", @"[Sparkle] Hiding meta ai: imagine tile in media picker");
 
-        @try {
-            IGDirectMediaPickerGalleryConfig *galleryConfig = [config valueForKey:@"galleryConfig"];
-
-            [galleryConfig setValue:0 forKey:@"isImagineEntryPointEnabled"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
+        SPKSafeSetValue(SPKSafeValue(config, @"galleryConfig"), @NO, @"isImagineEntryPointEnabled");
     }
 
-    return %orig(arg1, [config copy], arg3, arg4, arg5, arg6, arg7, arg8, arg9);
+    return %orig(arg1, config, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
 }
 %end
 
@@ -200,20 +227,18 @@ static inline BOOL SPKHideMetaAIGlobal(void) {
 }
 
 %new - (IGDirectComposerConfig *)patchConfig:(IGDirectComposerConfig *)config {
-if (SPKHideMetaAIDirect()) {
-
+// The composer is built on EVERY DM open. Hand the original config object
+// back untouched when the feature is off, and never [config copy] when it
+// is on: if the config class stops copying cleanly (or copy returns nil /
+// a different type) the composer initializer receives a bad config and
+// entering any chat traps. Mutating the one bool in place is what the old
+// code already did before copying. @NO, never setValue:0 (nil into a
+// scalar KVC property throws).
+if (config && SPKHideMetaAIDirect()) {
     SPKLog(@"General", @"[Sparkle] Hiding meta ai: reconfiguring direct composer");
-
-    // writeWithAIEnabled
-    @try {
-        [config setValue:0 forKey:@"writeWithAIEnabled"];
-    }
-    @catch (NSException *exception) {
-        SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-    }
+    SPKSafeSetValue(config, @NO, @"writeWithAIEnabled");
 }
-
-return [config copy];
+return config;
 }
 %end
 
@@ -234,7 +259,10 @@ return [config copy];
 // Direct sticker tray picker view
 %hook IGStickerTrayListAdapterDataSource
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
+    id originalObjs = %orig();
+    if (![originalObjs isKindOfClass:[NSArray class]] || !SPKHideMetaAIDirect())
+        return originalObjs;
+    @try {
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
 
     for (id obj in originalObjs) {
@@ -256,6 +284,9 @@ return [config copy];
     }
 
     return [filteredObjs copy];
+    } @catch (__unused NSException *exception) {
+        return originalObjs;
+    }
 }
 %end
 
@@ -274,13 +305,17 @@ return [config copy];
                                 tapHandler:(id)arg10 {
     // 31: Restyle
     // 41: Make AI image
-    NSArray *newOptions = options;
-    if (SPKHideMetaAIDirect()) {
-        NSPredicate *predicate = [NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @(31), @(41) ]];
-        newOptions = [options filteredArrayUsingPredicate:predicate];
+    id newOptions = options;
+    if (SPKHideMetaAIDirect() && [options isKindOfClass:[NSArray class]]) {
+        @try {
+            NSPredicate *predicate = [NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @(31), @(41) ]];
+            newOptions = [options filteredArrayUsingPredicate:predicate];
+        } @catch (__unused NSException *exception) {
+            newOptions = options;
+        }
     }
 
-    return %orig([newOptions copy], arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10);
+    return %orig(newOptions, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10);
 }
 %end
 
@@ -312,7 +347,10 @@ return [config copy];
 // AI generated DM channel themes
 %hook IGDirectThreadThemePickerViewController
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
+    id originalObjs = %orig();
+    if (![originalObjs isKindOfClass:[NSArray class]] || !SPKHideMetaAIDirect())
+        return originalObjs;
+    @try {
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
 
     for (id obj in originalObjs) {
@@ -335,6 +373,9 @@ return [config copy];
     }
 
     return [filteredObjs copy];
+    } @catch (__unused NSException *exception) {
+        return originalObjs;
+    }
 }
 %end
 
@@ -356,7 +397,10 @@ return [config copy];
 // Meta AI explore search summary
 %hook IGDiscoveryListKitGQLDataSource
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
+    id originalObjs = %orig();
+    if (![originalObjs isKindOfClass:[NSArray class]] || !SPKHideMetaAIExplore())
+        return originalObjs;
+    @try {
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
 
     for (id obj in originalObjs) {
@@ -379,6 +423,9 @@ return [config copy];
     }
 
     return [filteredObjs copy];
+    } @catch (__unused NSException *exception) {
+        return originalObjs;
+    }
 }
 %end
 
@@ -389,7 +436,9 @@ return [config copy];
     SPK_PERF_SCOPE(@"HideMetaAI.didMoveToWindow");
 
     if (SPKHideMetaAIExplore()) {
-        [self removeFromSuperview];
+        // Hide only: removing a view inside didMoveToWindow corrupts the
+        // superview's constraint graph on some builds.
+        ((UIView *)self).hidden = YES;
     }
 }
 %end
@@ -446,13 +495,16 @@ return [config copy];
 // Demangled name: IGGalleryDestinationToolbar.IGGalleryDestinationToolbarView
 %hook _TtC27IGGalleryDestinationToolbar31IGGalleryDestinationToolbarView
 - (void)setTools:(id)tools {
-    NSArray *newTools = [tools copy];
+    id newTools = tools;
 
-    if (SPKHideMetaAICreation()) {
+    if (SPKHideMetaAICreation() && [tools isKindOfClass:[NSArray class]]) {
         SPKLog(@"General", @"[Sparkle] Hiding meta ai: ai images add to story suggestion");
-
-        NSPredicate *predicate = [NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @(9), @(10), @(11) ]];
-        newTools = [tools filteredArrayUsingPredicate:predicate];
+        @try {
+            NSPredicate *predicate = [NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @(9), @(10), @(11) ]];
+            newTools = [tools filteredArrayUsingPredicate:predicate];
+        } @catch (__unused NSException *exception) {
+            newTools = tools;
+        }
     }
 
     %orig(newTools);
@@ -486,14 +538,21 @@ return [config copy];
 // "Imagine background" in story editor vertical action bar
 %hook _TtC17IGCreationOSSwift19IGCreationHeaderBar
 - (void)setButtons:(id)buttons maxItems:(NSInteger)max {
-    NSArray *filteredObjs = buttons;
+    id filteredObjs = buttons;
 
-    if (SPKHideMetaAICreation()) {
-        filteredObjs = [filteredObjs filteredArrayUsingPredicate:
-                                         [NSPredicate predicateWithBlock:^BOOL(IGCreationActionBarLabeledButton *obj, NSDictionary *bindings) {
-                                             return !(
-                                                 obj.button && [((IGCreationActionBarButton *)obj.button).accessibilityIdentifier isEqualToString:@"contextual-background"]);
+    if (SPKHideMetaAICreation() && [buttons isKindOfClass:[NSArray class]]) {
+        @try {
+            filteredObjs = [buttons filteredArrayUsingPredicate:
+                                         [NSPredicate predicateWithBlock:^BOOL(id obj, NSDictionary *bindings) {
+                                             if (![obj isKindOfClass:%c(IGCreationActionBarLabeledButton)])
+                                                 return YES;
+                                             id button = ((IGCreationActionBarLabeledButton *)obj).button;
+                                             return !([button isKindOfClass:[UIView class]] &&
+                                                      [((UIView *)button).accessibilityIdentifier isEqualToString:@"contextual-background"]);
                                          }]];
+        } @catch (__unused NSException *exception) {
+            filteredObjs = buttons;
+        }
     }
 
     %orig(filteredObjs, max);
@@ -521,53 +580,21 @@ return [config copy];
 }
 
 %new - (IGSearchBarConfig *)sanitizePlaceholderForConfig:(IGSearchBarConfig *)config {
-if (SPKHideMetaAIGlobal()) {
-
-    SPKLog(@"General", @"[Sparkle] Hiding meta ai: reconfiguring search bar");
-
-    NSString *placeholder = [config valueForKey:@"placeholder"];
-
-    if ([placeholder containsString:@"Meta AI"]) {
-
-        // placeholder
-        @try {
-            [config setValue:@"Search" forKey:@"placeholder"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
-
-        // shouldAnimatePlaceholder
-        @
-        try {
-            [config setValue:0 forKey:@"shouldAnimatePlaceholder"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
-
-        SPKLog(@"General", @"[Sparkle] Changed search bar placeholder from: \"%@\" to \"%@\"", placeholder, [config valueForKey:@"placeholder"]);
-
-        // leftIconStyle
-        @try {
-            [config setValue:0 forKey:@"leftIconStyle"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
-
-        // rightButtonStyle
-        @
-        try {
-            [config setValue:0 forKey:@"rightButtonStyle"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
+// Never [config copy] (see patchConfig) and never unguarded KVC: the
+// placeholder read used to sit outside any @try, so a renamed key crashed
+// every surface that builds a search bar.
+if (config && SPKHideMetaAIGlobal()) {
+    id placeholder = SPKSafeValue(config, @"placeholder");
+    if ([placeholder isKindOfClass:[NSString class]] &&
+        [(NSString *)placeholder containsString:@"Meta AI"]) {
+        SPKLog(@"General", @"[Sparkle] Hiding meta ai: reconfiguring search bar");
+        SPKSafeSetValue(config, @"Search", @"placeholder");
+        SPKSafeSetValue(config, @NO, @"shouldAnimatePlaceholder");
+        SPKSafeSetValue(config, @0, @"leftIconStyle");
+        SPKSafeSetValue(config, @0, @"rightButtonStyle");
     }
 }
-
-return [config copy];
+return config;
 }
 %end
 
@@ -590,7 +617,7 @@ static BOOL SPKShortcutViewIsMetaAI(UIView *shortcutView) {
     if (![shortcutView isKindOfClass:UIView.class])
         return NO;
     @try {
-        UIButton *iconButton = MSHookIvar<UIButton *>(shortcutView, "_iconButton");
+        UIButton *iconButton = SPKSafeObjectIvar(shortcutView, "_iconButton");
         if (iconButton == nil)
             return NO;
 
@@ -599,7 +626,7 @@ static BOOL SPKShortcutViewIsMetaAI(UIView *shortcutView) {
             return YES;
 
         // 437 backstop: the shortcut view's type enum (6 == Restyle / Create-with-AI).
-        long long shortcutType = MSHookIvar<long long>(shortcutView, "_shortcutType");
+        long long shortcutType = SPKSafeIntegerIvar(shortcutView, "_shortcutType", -1);
         if (shortcutType == 6)
             return YES;
 
@@ -638,24 +665,33 @@ static BOOL SPKShortcutViewIsMetaAI(UIView *shortcutView) {
         return;
 
     @try {
-        NSMutableArray *order = MSHookIvar<NSMutableArray *>(self, "_shortcutViewsInDisplayOrder");
-        NSMutableDictionary *byType = MSHookIvar<NSMutableDictionary *>(self, "_viewsByType");
+        id order = SPKSafeObjectIvar(self, "_shortcutViewsInDisplayOrder");
+        id byType = SPKSafeObjectIvar(self, "_viewsByType");
         if (![order isKindOfClass:NSArray.class])
             return;
+        // Only mutate collections that are actually mutable; on a build
+        // where these became immutable/Swift-bridged, removeObject would
+        // throw inside the cell's configure path. Hiding still applies.
+        BOOL orderMutable = [order isKindOfClass:NSMutableArray.class];
+        BOOL byTypeMutable = [byType isKindOfClass:NSMutableDictionary.class];
 
         for (UIView *shortcutView in [order copy]) {
             if (!SPKShortcutViewIsMetaAI(shortcutView))
                 continue;
 
             SPKLog(@"General", @"[Sparkle] Removing Meta AI shortcut from DM cell action row");
-            [order removeObjectIdenticalTo:shortcutView];
-            if ([byType isKindOfClass:NSDictionary.class]) {
+            if (orderMutable)
+                [order removeObjectIdenticalTo:shortcutView];
+            if (byTypeMutable) {
                 for (id key in [byType allKeys]) {
                     if (byType[key] == shortcutView)
                         [byType removeObjectForKey:key];
                 }
             }
-            [shortcutView removeFromSuperview];
+            if ([shortcutView isKindOfClass:[UIView class]])
+                ((UIView *)shortcutView).hidden = YES;
+            if (orderMutable)
+                [shortcutView removeFromSuperview];
         }
     }
     @catch (NSException *exception) {
@@ -708,9 +744,15 @@ static BOOL SPKHasShortcutManager(void) {
         }
 
         if (matchByID) {
+            // Hide only, never removeFromSuperview: this hook fires for
+            // EVERY UIButton (including UIKit's private nav/toolbar bar
+            // buttons) while a thread's nav bar and composer are being
+            // built, and removing a bar button corrupts the button bar's
+            // constraint graph ("no common ancestor" crash) — the exact
+            // failure the IGTapButton scoping below was added for, which
+            // this matchByID path bypassed.
             SPKLog(@"General", @"[Sparkle] Hiding UIButton (id: %@)", accessibilityID);
             self.hidden = YES;
-            [self removeFromSuperview];
         } else if (matchesRestyle) {
             // On 410 the IGTapButton sits inside a circular background wrapper view
             // ([button] -> [circle] -> [container]). Removing only the button leaves
@@ -728,9 +770,9 @@ static BOOL SPKHasShortcutManager(void) {
                 if (controlSiblings <= 1)
                     viewToRemove = wrapper; // wrapper hosts only this button
             }
-            SPKLog(@"General", @"[Sparkle] Hiding DM Restyle button (410), removing %@", [viewToRemove class]);
+            SPKLog(@"General", @"[Sparkle] Hiding DM Restyle button (410), hiding %@", [viewToRemove class]);
             self.hidden = YES;
-            [viewToRemove removeFromSuperview];
+            viewToRemove.hidden = YES;
         }
     }
 }
@@ -747,7 +789,6 @@ static BOOL SPKHasShortcutManager(void) {
 
             SPKLog(@"General", @"[Sparkle] Hiding UIButton via setAccessibilityIdentifier: %@", accessibilityIdentifier);
             self.hidden = YES;
-            [self removeFromSuperview];
         }
     }
 }
@@ -758,7 +799,7 @@ static BOOL SPKHasShortcutManager(void) {
 - (void)didMoveToSuperview {
     %orig;
     if (SPKHideMetaAIGlobal()) {
-        [self removeFromSuperview];
+        ((UIView *)self).hidden = YES;
         SPKLog(@"General", @"[Sparkle] Hiding meta ai: home feed meta ai button");
     }
 }
@@ -767,7 +808,10 @@ static BOOL SPKHasShortcutManager(void) {
 // Share menu recipients
 %hook IGDirectRecipientListViewController
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
+    id originalObjs = %orig();
+    if (![originalObjs isKindOfClass:[NSArray class]] || !SPKHideMetaAIDirect())
+        return originalObjs;
+    @try {
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
 
     for (id obj in originalObjs) {
@@ -792,6 +836,9 @@ static BOOL SPKHasShortcutManager(void) {
     }
 
     return [filteredObjs copy];
+    } @catch (__unused NSException *exception) {
+        return originalObjs;
+    }
 }
 %end
 

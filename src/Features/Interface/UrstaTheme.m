@@ -4,6 +4,7 @@
 #import <string.h>
 #import <QuartzCore/QuartzCore.h>
 #import <PhotosUI/PhotosUI.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #import "SPKStrings.h"
 #import "../../App/SPKStabilityGuard.h"
@@ -216,6 +217,7 @@ static NSString *const kUrstaThemeGradientScope = @"gradientScope";
 // applied holds the exact appearance objects we installed.
 static NSString *const kUrstaThemeOriginalAppearances = @"originalAppearances";
 static NSString *const kUrstaThemeAppliedAppearances = @"appliedAppearances";
+static NSString *const kUrstaThemeAppliedAppearanceSignature = @"appliedAppearanceSignature";
 // Custom Instagram tab bars (plain UIViews, no appearance API): their
 // backgroundColor, recorded/applied like everything else.
 static NSString *const kUrstaThemeOriginalBarBackground = @"originalBarBackground";
@@ -484,12 +486,37 @@ static NSArray<UIColor *> *UrstaThemeGradientColorsForView(UIView *view) {
 // never reached Instagram's opaque surfaces on device (feed stayed pure
 // black, only the tab bar themed), so large neutral backdrops are painted
 // this color outright; the gradient/wallpaper container remains behind.
+// Wallpaper caches. PaintColor runs on the setBackgroundColor: hot path,
+// so the active check is cached for 2s -- but the cache MUST be dropped
+// the moment a wallpaper is written/removed, and at every full apply.
+// Without that, the first apply after picking read the stale "no
+// wallpaper" value (checked <2s earlier while browsing settings) and
+// direct-painted solid theme color over the new wallpaper.
+static UIImage *UrstaThemeCachedBackgroundImage;
+static NSDate *UrstaThemeCachedBackgroundDate;
+static unsigned long long UrstaThemeCachedBackgroundSize;
+static BOOL UrstaThemeWallpaperCacheValid;
+static BOOL UrstaThemeWallpaperCachedActive;
+static NSTimeInterval UrstaThemeWallpaperCheckedAt;
+static UIImage *UrstaThemeBackgroundImage(void);
+static void UrstaThemeInvalidateWallpaperCache(BOOL dropDecodedImage) {
+    UrstaThemeWallpaperCacheValid = NO;
+    if (dropDecodedImage) {
+        UrstaThemeCachedBackgroundImage = nil;
+        UrstaThemeCachedBackgroundDate = nil;
+        UrstaThemeCachedBackgroundSize = 0;
+    }
+}
 static BOOL UrstaThemeWallpaperActive(void) {
-    // Cached: PaintColor runs on the setBackgroundColor: hot path.
-    static BOOL cached; static NSTimeInterval checked;
     NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-    if (now - checked > 2.0) { checked = now; cached = UrstaThemeHasBackgroundImage(); }
-    return cached;
+    if (!UrstaThemeWallpaperCacheValid || now - UrstaThemeWallpaperCheckedAt > 2.0) {
+        UrstaThemeWallpaperCheckedAt = now;
+        UrstaThemeWallpaperCacheValid = YES;
+        // Decodable image, not mere file existence: a corrupt/zero-byte
+        // file must not clear every surface onto the bare gradient.
+        UrstaThemeWallpaperCachedActive = UrstaThemeBackgroundImage() != nil;
+    }
+    return UrstaThemeWallpaperCachedActive;
 }
 static UIColor *UrstaThemePaintColorForView(UIView *view) {
     // Wallpaper set: surfaces go transparent so the image container
@@ -524,14 +551,30 @@ BOOL UrstaThemeHasBackgroundImage(void) {
     return [[NSFileManager defaultManager] fileExistsAtPath:UrstaThemeBackgroundImagePath()];
 }
 static UIImage *UrstaThemeBackgroundImage(void) {
-    static UIImage *cached; static NSDate *cachedDate;
     NSString *path = UrstaThemeBackgroundImagePath();
-    NSDate *date = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil][NSFileModificationDate];
-    if (!date) { cached = nil; cachedDate = nil; return nil; }
-    if (!cached || ![cachedDate isEqualToDate:date]) {
-        cached = [UIImage imageWithContentsOfFile:path]; cachedDate = date;
+    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+    NSDate *date = attrs[NSFileModificationDate];
+    unsigned long long size = [attrs[NSFileSize] unsignedLongLongValue];
+    if (!date || size == 0) {
+        UrstaThemeCachedBackgroundImage = nil;
+        UrstaThemeCachedBackgroundDate = nil;
+        UrstaThemeCachedBackgroundSize = 0;
+        return nil;
     }
-    return cached;
+    // Keyed by modification date AND size; write/remove also drop the
+    // decoded image explicitly, so a same-timestamp replacement in this
+    // process can never serve the previous wallpaper.
+    if (!UrstaThemeCachedBackgroundImage ||
+        ![UrstaThemeCachedBackgroundDate isEqualToDate:date] ||
+        UrstaThemeCachedBackgroundSize != size) {
+        UrstaThemeCachedBackgroundImage = [UIImage imageWithContentsOfFile:path];
+        UrstaThemeCachedBackgroundDate = date;
+        UrstaThemeCachedBackgroundSize = size;
+        if (!UrstaThemeCachedBackgroundImage) {
+            SPKLog(@"UrstaTheme", @"Wallpaper file exists (%llu bytes) but does not decode", size);
+        }
+    }
+    return UrstaThemeCachedBackgroundImage;
 }
 
 @implementation UrstaThemeGradientContainerView
@@ -582,6 +625,11 @@ static UIImage *UrstaThemeBackgroundImage(void) {
     [CATransaction setDisableActions:YES];
     self.gradientLayer.frame = self.bounds;
     [CATransaction commit];
+    // Explicit frames, not autoresizing alone: a container created at
+    // zero/small bounds (scroll backgroundView, pre-layout root) must
+    // still stretch the wallpaper + dim exactly over its final bounds.
+    self.imageView.frame = self.bounds;
+    self.dimView.frame = self.bounds;
 }
 
 @end
@@ -724,9 +772,18 @@ static UIBarAppearance *UrstaThemePurpleBarAppearance(UIView *view) {
                                   ? [UINavigationBarAppearance class]
                                   : [UIToolbarAppearance class];
     UIBarAppearance *appearance = [[appearanceClass alloc] init];
-    [appearance configureWithOpaqueBackground];
-    appearance.backgroundColor = UrstaThemeBarBackgroundColor(isTabBar);
-    appearance.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+    if (UrstaThemeWallpaperActive()) {
+        // Wallpaper mode: bars go transparent so the image runs under
+        // them instead of ending at two solid strips. Item/title colors
+        // below stay white/secondary over the dimmed image.
+        [appearance configureWithTransparentBackground];
+        appearance.backgroundColor = [UIColor clearColor];
+        appearance.shadowColor = [UIColor clearColor];
+    } else {
+        [appearance configureWithOpaqueBackground];
+        appearance.backgroundColor = UrstaThemeBarBackgroundColor(isTabBar);
+        appearance.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+    }
     if (isTabBar) {
         UITabBarAppearance *tabAppearance = (UITabBarAppearance *)appearance;
         for (UITabBarItemAppearance *itemAppearance in @[
@@ -763,18 +820,36 @@ static void UrstaThemeApplyBarBackground(UIView *view) {
         applied = [NSMutableDictionary dictionary];
         state[kUrstaThemeAppliedAppearances] = applied;
     }
+    // Signature of what the appearance should look like now. Without it
+    // the "already ours" check below froze the bars at the first preset
+    // (and at opaque when a wallpaper was picked) until theme off/on.
+    UIColor *desired = UrstaThemeWallpaperActive()
+        ? [UIColor clearColor]
+        : UrstaThemeBarBackgroundColor([view isKindOfClass:[UITabBar class]]);
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    [desired getRed:&r green:&g blue:&b alpha:&a];
+    NSString *signature = [NSString stringWithFormat:@"%.3f/%.3f/%.3f/%.3f", r, g, b, a];
+    BOOL signatureChanged =
+        ![state[kUrstaThemeAppliedAppearanceSignature] isEqualToString:signature];
     for (NSString *slot in UrstaThemeBarAppearanceSlots(view)) {
         id current = [view valueForKey:slot];
         if (current && current == applied[slot]) {
-            continue; // Already showing our appearance; nothing to redo.
+            if (!signatureChanged) {
+                continue; // Already showing our current appearance.
+            }
+            // Ours, but stale (preset/wallpaper changed): replace it and
+            // keep the recorded original -- never adopt our own old
+            // appearance as the value to restore.
+        } else {
+            // First install, or Instagram installed a newer appearance:
+            // whatever is there now is the value to restore.
+            originals[slot] = current ?: (id)[NSNull null];
         }
-        // First install, or Instagram installed a newer appearance:
-        // whatever is there now is the value to restore.
-        originals[slot] = current ?: (id)[NSNull null];
         UIBarAppearance *appearance = UrstaThemePurpleBarAppearance(view);
         applied[slot] = appearance;
         [view setValue:appearance forKey:slot];
     }
+    state[kUrstaThemeAppliedAppearanceSignature] = signature;
 }
 
 static void UrstaThemeRemoveBarBackground(UIView *view) {
@@ -795,6 +870,7 @@ static void UrstaThemeRemoveBarBackground(UIView *view) {
     }
     [state removeObjectForKey:kUrstaThemeOriginalAppearances];
     [state removeObjectForKey:kUrstaThemeAppliedAppearances];
+    [state removeObjectForKey:kUrstaThemeAppliedAppearanceSignature];
 }
 
 // Instagram's tab bar is a custom UIView (IGTabBar / the iOS 26 Liquid
@@ -820,16 +896,21 @@ static BOOL UrstaThemeIsCustomTabBar(UIView *view, NSArray<Class> *tabBarClasses
 
 static void UrstaThemeApplyCustomTabBarBackground(UIView *view) {
     NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
-    UIColor *purple = UrstaThemeBarBackgroundColor(YES);
-    if ([view.backgroundColor isEqual:purple] &&
-        state[kUrstaThemeAppliedBarBackground]) {
+    // Clear in wallpaper mode so the image runs under the tab bar.
+    UIColor *color = UrstaThemeWallpaperActive()
+        ? [UIColor clearColor] : UrstaThemeBarBackgroundColor(YES);
+    if ([view.backgroundColor isEqual:color] &&
+        [state[kUrstaThemeAppliedBarBackground] isEqual:color]) {
         return;
     }
-    // First install, or Instagram repainted meanwhile: current wins as
-    // the value to restore.
-    state[kUrstaThemeOriginalBarBackground] = view.backgroundColor ?: (id)[NSNull null];
-    state[kUrstaThemeAppliedBarBackground] = purple;
-    view.backgroundColor = purple;
+    // Record the original only when the current color is not our own
+    // previous paint: on a preset/wallpaper change the old code recorded
+    // the old theme color as the "original" and restored to it.
+    if (![view.backgroundColor isEqual:state[kUrstaThemeAppliedBarBackground]]) {
+        state[kUrstaThemeOriginalBarBackground] = view.backgroundColor ?: (id)[NSNull null];
+    }
+    state[kUrstaThemeAppliedBarBackground] = color;
+    view.backgroundColor = color;
 }
 
 static void UrstaThemeRemoveCustomTabBarBackground(UIView *view) {
@@ -854,7 +935,12 @@ static BOOL UrstaThemeColorIsNeutralBackdrop(UIColor *color, UITraitCollection *
 static void UrstaThemePaintView(UIView *view, UIColor *color){
     NSMutableDictionary *state=UrstaThemeStateForView(view,YES);
     UrstaThemePaintingInternal=YES;
-    if(!([view.backgroundColor isEqual:color] && state[kUrstaThemePaintApplied])){
+    if([view.backgroundColor isEqual:color] && state[kUrstaThemePaintApplied]){
+        // Already the desired color (preset/wallpaper switch where IG or
+        // a previous paint landed on it): refresh the applied record so
+        // removal still recognises -- and restores over -- this color.
+        state[kUrstaThemePaintApplied]=color;
+    } else {
         // Record original only first time / when IG repainted over us;
         // never record our own applied color as the original.
         if(![view.backgroundColor isEqual:state[kUrstaThemePaintApplied]])
@@ -867,7 +953,9 @@ static void UrstaThemePaintView(UIView *view, UIColor *color){
     if(view.layer.backgroundColor){
         UIColor *layerColor=[UIColor colorWithCGColor:view.layer.backgroundColor];
         id layerApplied=state[kUrstaThemePaintLayerApplied];
-        if(![layerColor isEqual:color] &&
+        if([layerColor isEqual:color] && layerApplied){
+            state[kUrstaThemePaintLayerApplied]=color;
+        } else if(![layerColor isEqual:color] &&
            (UrstaThemeColorIsNeutralBackdrop(layerColor, view.traitCollection) ||
             [layerColor isEqual:[UIColor clearColor]] ||
             (layerApplied && [layerColor isEqual:layerApplied]))){
@@ -923,49 +1011,137 @@ static BOOL UrstaThemeColorIsNeutralBackdrop(UIColor *color, UITraitCollection *
     UIColor *resolved = traits ? [color resolvedColorWithTraitCollection:traits] : color;
     CGFloat r = 0, g = 0, b = 0, a = 0;
     if (![resolved getRed:&r green:&g blue:&b alpha:&a]) return NO;
-    if (a < 0.9) return NO;
+    if (a < 0.9) return NO; // translucent scrim over media: keep it
     CGFloat hi = MAX(r, MAX(g, b)), lo = MIN(r, MIN(g, b));
-    if (hi - lo > 0.08) return NO; // saturated: a real color, keep it
-    return hi < 0.12 || lo > 0.88; // near-black or near-white
+    if (hi - lo > 0.07) return NO; // saturated: a real color, keep it
+    // Near-black/near-white PLUS Instagram's secondary/tertiary grays
+    // (dark #1c1c1e-#2c2c2e, light #d1d1d6-#f2f2f2). The old hi<0.12 /
+    // lo>0.88 gate left every elevated card, search field, segmented
+    // track and header strip uncolored. Mid grays stay untouched.
+    return hi <= 0.30 || lo >= 0.75;
+}
+
+// A label within a few levels: the mark of a button/bubble/chip when a
+// small rounded neutral view wraps one. Depth-limited; only consulted
+// for small rounded views, never for full-width surfaces.
+static BOOL UrstaThemeViewHasLabelDescendant(UIView *view, NSInteger depth) {
+    if (depth <= 0) return NO;
+    for (UIView *subview in view.subviews) {
+        if ([subview isKindOfClass:[UILabel class]]) return YES;
+        if (UrstaThemeViewHasLabelDescendant(subview, depth - 1)) return YES;
+    }
+    return NO;
 }
 
 static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
     UIWindow *window = view.window;
     if (!window || window.windowLevel != UIWindowLevelNormal || view == window) return NO;
-    if ([view isKindOfClass:[UrstaThemeGradientContainerView class]]) return NO;
-    if ([view isKindOfClass:[UIControl class]] ||
+    CGFloat windowWidth = window.bounds.size.width;
+    if (windowWidth <= 0) return NO;
+    CGFloat width = view.bounds.size.width;
+    CGFloat height = view.bounds.size.height;
+    if (width < windowWidth * 0.08 || height < 8.0) return NO;
+    if ([view isKindOfClass:[UrstaThemeGradientContainerView class]] ||
         [view isKindOfClass:[UIImageView class]] ||
+        [view isKindOfClass:[UIVisualEffectView class]] ||
         [view isKindOfClass:[UINavigationBar class]] ||
         [view isKindOfClass:[UITabBar class]] ||
         [view isKindOfClass:[UIToolbar class]]) return NO;
-    NSString *className = NSStringFromClass([view class]);
-    if ([className hasPrefix:@"SPK"]) return NO;
-    CGFloat windowWidth = window.bounds.size.width;
-    if (windowWidth <= 0) return NO;
+    if (view.layer.contents) return NO; // image-backed layer: media
+    // class_getName, not NSStringFromClass: this runs on hot paths.
+    const char *className = class_getName([view class]);
+    if (strncmp(className, "SPK", 3) == 0 ||
+        strncmp(className, "Ursta", 5) == 0) return NO;
+    // Instagram's custom tab bar + its buttons are painted by the bar
+    // path (own original/applied records); backdrop paint here would
+    // double-record and strand a theme color on restore. Plain-view
+    // IG buttons (IGDSButton etc.) are buttons, not backdrops.
+    if (strcmp(className, "IGTabBar") == 0 ||
+        strcmp(className, "IGLiquidGlassInteractiveTabBar") == 0 ||
+        strcmp(className, "IGNativeTabBar") == 0 ||
+        strstr(className, "Button") != NULL) return NO;
+    // Ancestor guards, one pass: our own surfaces, plain-view buttons,
+    // media/effect containers, and controls. The only control children
+    // allowed are a segmented/search bar's full-bounds track/background
+    // (the selected-segment pill and segment labels stay untouched).
+    for (UIView *ancestor = view.superview;
+         ancestor && ancestor != window; ancestor = ancestor.superview) {
+        const char *ancestorName = class_getName([ancestor class]);
+        if (strncmp(ancestorName, "SPK", 3) == 0 ||
+            strncmp(ancestorName, "Ursta", 5) == 0 ||
+            strstr(ancestorName, "Button") != NULL) return NO;
+        if ([ancestor isKindOfClass:[UIImageView class]] ||
+            [ancestor isKindOfClass:[UIVisualEffectView class]]) return NO;
+        if ([ancestor isKindOfClass:[UIControl class]]) {
+            BOOL trackLike =
+                ([ancestor isKindOfClass:[UISegmentedControl class]] ||
+                 [ancestor isKindOfClass:[UISearchBar class]]) &&
+                width >= ancestor.bounds.size.width * 0.90 &&
+                height >= ancestor.bounds.size.height * 0.80;
+            if (!trackLike) return NO;
+            break; // track/background of a bar-like control: paintable
+        }
+    }
+    // Bar-like controls whose own background is the backdrop: search
+    // bar, segmented track, text fields (search/comment/composer).
+    // Only the background is painted; text/placeholder colors are not.
+    if ([view isKindOfClass:[UISearchBar class]] ||
+        [view isKindOfClass:[UISegmentedControl class]] ||
+        [view isKindOfClass:[UITextField class]]) {
+        return height >= 20.0;
+    }
+    if ([view isKindOfClass:[UIControl class]]) return NO;
     // Labels/text views: IG paints black bands behind «Liked by»,
     // «1 week ago», «Messages»/«Requests» headers. Only their neutral
     // background is painted (ShouldPaintBackdrop checks neutrality);
-    // text color is never touched. Narrow gate: header labels are
-    // far under full width, and clear-background labels never qualify.
+    // text color is never touched. Clear-background labels never
+    // qualify, so the width gate can be small.
     if ([view isKindOfClass:[UILabel class]] ||
         [view isKindOfClass:[UITextView class]]) {
-        return view.bounds.size.width >= windowWidth * 0.15 &&
-               view.bounds.size.height >= 14.0;
+        return height >= 11.0;
     }
-    // Full-width surfaces: screen roots, hosting views, scroll
-    // surfaces, feed-cell background stacks. Header-like strips are
-    // wide but short, so height gate drops when near full width.
-    if (view.bounds.size.width < windowWidth * 0.70) return NO;
-    if (view.bounds.size.height < 24.0 &&
-        !(view.bounds.size.width >= windowWidth * 0.90 &&
-          view.bounds.size.height >= 14.0)) return NO;
+    // Collection/table supplementary views and section headers/footers,
+    // however narrow or short: their neutral background is a backdrop.
+    if ([view isKindOfClass:[UICollectionReusableView class]] ||
+        [view isKindOfClass:[UITableViewHeaderFooterView class]]) {
+        return YES;
+    }
+    // Any other neutral-background view from 8% of the window width:
+    // roots, hosting views, scroll surfaces, cell background stacks,
+    // header strips, cards, composer bars. Two button-shaped guards
+    // for narrow views, so plain-view buttons/chips/bubbles keep their
+    // own background (and their text stays readable on it):
+    if (width < windowWidth * 0.70 && height <= 64.0) {
+        CGFloat radius = view.layer.cornerRadius;
+        if (radius >= height * 0.5 - 1.5) return NO; // pill/chip
+        if (radius >= 6.0 && UrstaThemeViewHasLabelDescendant(view, 3)) return NO;
+    }
+    return YES;
+}
+
+// Presented sheet/popover branch (comments, share, IG sheets): leave its
+// backdrop alone -- no dark override runs there, so light-mode sheet text
+// would sit unreadable on the theme. Our settings are excluded separately.
+static BOOL UrstaThemeViewIsInPresentedSheet(UIView *view) {
+    UIViewController *nearest = [SPKUtils nearestViewControllerForView:view];
+    if (!nearest.presentingViewController || nearest.parentViewController ||
+        nearest.modalPresentationStyle == UIModalPresentationNone ||
+        nearest == view.window.rootViewController) {
+        return NO;
+    }
+    for (UIView *a = view; a; a = a.superview) {
+        if (a == view.window.rootViewController.view) return NO;
+    }
     return YES;
 }
 
 // Full candidate check incl. excluded surfaces and modal sheets (a sheet's
 // white/black backdrop clearing would leave its text on the gradient).
 static BOOL UrstaThemeShouldPaintBackdrop(UIView *view) {
-    if (!UrstaThemeViewIsBackdropCandidate(view)) return NO;
+    // Neutrality first: this runs for every view entering a window and
+    // on the setBackgroundColor: hot path, and most views are clear or
+    // saturated. The candidate/excluded ancestor walks only run for
+    // views that could actually paint.
     BOOL neutral = UrstaThemeColorIsNeutralBackdrop(view.backgroundColor, view.traitCollection);
     if (!neutral && view.layer.backgroundColor) {
         neutral = UrstaThemeColorIsNeutralBackdrop(
@@ -975,19 +1151,9 @@ static BOOL UrstaThemeShouldPaintBackdrop(UIView *view) {
     // so without this the next pass would strip its own paint).
     BOOL alreadyPainted = UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied] != nil;
     if (!neutral && !alreadyPainted) return NO;
+    if (!UrstaThemeViewIsBackdropCandidate(view)) return NO;
     if (UrstaThemeViewIsExcludedSurface(view)) return NO;
-    UIViewController *nearest = [SPKUtils nearestViewControllerForView:view];
-    if (nearest.presentingViewController && !nearest.parentViewController &&
-        nearest.modalPresentationStyle != UIModalPresentationNone &&
-        nearest != view.window.rootViewController) {
-        // Presented sheet/popover root branch: leave its backdrop alone.
-        // (Our settings are SPK-excluded above; IG sheets land here.)
-        BOOL isRootBranch = NO;
-        for (UIView *a = view; a; a = a.superview) {
-            if (a == view.window.rootViewController.view) { isRootBranch = YES; break; }
-        }
-        if (!isRootBranch) return NO;
-    }
+    if (UrstaThemeViewIsInPresentedSheet(view)) return NO;
     return YES;
 }
 
@@ -1042,13 +1208,22 @@ static BOOL UrstaThemeViewIsThreadRoot(UIView *view, Class threadClass) {
 // the window is checked. A presented settings hierarchy is a separate
 // branch, so this cannot exclude Instagram surfaces underneath it.
 static BOOL UrstaThemeViewIsOwnSettings(UIView *view) {
+    // Ancestor class walk (our container/preview/settings views), then
+    // the view's own controller chain. The Ursta prefix matters: the
+    // gradient container's dim view is a full-screen black view that
+    // the backdrop painter would otherwise clear at high dim values,
+    // and the wallpaper preview must never be repainted either.
     for (UIView *ancestor = view; ancestor && ![ancestor isKindOfClass:[UIWindow class]];
          ancestor = ancestor.superview) {
-        if ([NSStringFromClass([ancestor class]) hasPrefix:@"SPK"]) {
+        const char *name = class_getName([ancestor class]);
+        if (strncmp(name, "SPK", 3) == 0 || strncmp(name, "Ursta", 5) == 0) {
             return YES;
         }
-        UIViewController *nearest = [SPKUtils nearestViewControllerForView:ancestor];
-        if ([NSStringFromClass([nearest class]) hasPrefix:@"SPK"]) {
+    }
+    for (UIViewController *vc = [SPKUtils nearestViewControllerForView:view];
+         vc; vc = vc.parentViewController) {
+        NSString *name = NSStringFromClass([vc class]);
+        if ([name hasPrefix:@"SPK"] || [name hasPrefix:@"Ursta"]) {
             return YES;
         }
     }
@@ -1155,6 +1330,48 @@ static BOOL UrstaThemeBarIsOnExcludedSystemSurface(UIView *view) {
         return NO;
     }
     return NO;
+}
+
+// Cells and supplementary/header-footer views: paint the view and its
+// contentView when nil/clear/neutral (or already ours). Media cells with
+// a saturated background keep it; their neutral subviews are reached by
+// the backdrop candidate check. paintSubtree is for the didMoveToWindow
+// fast path, where no full walk follows; the walk visits subviews itself.
+static BOOL UrstaThemeViewIsCellLike(UIView *view) {
+    return [view isKindOfClass:[UITableViewCell class]] ||
+           [view isKindOfClass:[UICollectionViewCell class]] ||
+           [view isKindOfClass:[UICollectionReusableView class]] ||
+           [view isKindOfClass:[UITableViewHeaderFooterView class]];
+}
+static void UrstaThemePaintCellLike(UIView *view, BOOL paintSubtree) {
+    UIColor *paint = UrstaThemePaintColorForView(view);
+    if (!view.backgroundColor ||
+        [view.backgroundColor isEqual:[UIColor clearColor]] ||
+        UrstaThemeColorIsNeutralBackdrop(view.backgroundColor, view.traitCollection) ||
+        UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied])
+        UrstaThemePaintView(view, paint);
+    UIView *contentView = nil;
+    if ([view isKindOfClass:[UITableViewCell class]])
+        contentView = ((UITableViewCell *)view).contentView;
+    else if ([view isKindOfClass:[UICollectionViewCell class]])
+        contentView = ((UICollectionViewCell *)view).contentView;
+    else if ([view isKindOfClass:[UITableViewHeaderFooterView class]])
+        contentView = ((UITableViewHeaderFooterView *)view).contentView;
+    if (contentView && (!contentView.backgroundColor ||
+        [contentView.backgroundColor isEqual:[UIColor clearColor]] ||
+        UrstaThemeColorIsNeutralBackdrop(contentView.backgroundColor, contentView.traitCollection) ||
+        UrstaThemeStateForView(contentView, NO)[kUrstaThemePaintApplied]))
+        UrstaThemePaintView(contentView, paint);
+    if (!paintSubtree) return;
+    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithArray:view.subviews];
+    while (stack.count > 0) {
+        UIView *sub = stack.lastObject;
+        [stack removeLastObject];
+        if (UrstaThemeShouldPaintBackdrop(sub)) {
+            UrstaThemePaintView(sub, UrstaThemePaintColorForView(sub));
+        }
+        [stack addObjectsFromArray:sub.subviews];
+    }
 }
 
 // Iterative walk (feed hierarchies are deep). Only the window itself and
@@ -1333,29 +1550,16 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
         }
 
             // Direct paint: transparency never reached IG's opaque
-            // surfaces (feed stayed black). Large neutral backdrops and
-            // neutral/black cells are painted the theme color outright;
-            // media/controls/labels/bars are never candidates, and a
-            // view's backgroundColor always draws behind its subviews,
-            // so content stays on top.
+            // surfaces (feed stayed black). Neutral backdrops (from 8%
+            // of the window width) and neutral cells/supplementary
+            // views are painted the theme color outright -- or cleared
+            // in wallpaper mode; media/buttons/text are never
+            // candidates, and a view's backgroundColor always draws
+            // behind its subviews, so content stays on top.
             if ((gradientOn || chatOn) && view != window &&
                 !UrstaThemeViewIsExcludedSurface(view) &&
-                ([view isKindOfClass:[UITableViewCell class]] ||
-                 [view isKindOfClass:[UICollectionViewCell class]])) {
-                UIColor *paint = UrstaThemePaintColorForView(view);
-                if (!view.backgroundColor ||
-                    [view.backgroundColor isEqual:[UIColor clearColor]] ||
-                    UrstaThemeColorIsNeutralBackdrop(view.backgroundColor, view.traitCollection) ||
-                    UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied])
-                    UrstaThemePaintView(view, paint);
-                UIView *cv = [view isKindOfClass:[UITableViewCell class]]
-                    ? ((UITableViewCell *)view).contentView
-                    : ((UICollectionViewCell *)view).contentView;
-                if (cv && (!cv.backgroundColor ||
-                    [cv.backgroundColor isEqual:[UIColor clearColor]] ||
-                    UrstaThemeColorIsNeutralBackdrop(cv.backgroundColor, cv.traitCollection) ||
-                    UrstaThemeStateForView(cv, NO)[kUrstaThemePaintApplied]))
-                    UrstaThemePaintView(cv, paint);
+                UrstaThemeViewIsCellLike(view)) {
+                UrstaThemePaintCellLike(view, NO);
             } else if ((gradientOn || chatOn) && UrstaThemeShouldPaintBackdrop(view)) {
                 UrstaThemePaintView(view, UrstaThemePaintColorForView(view));
             } else if (UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied]) {
@@ -1442,34 +1646,11 @@ static void UrstaThemeDidMoveToWindow(UIView *view, SEL _cmd) {
         return;
     }
     if (UrstaThemeCachedPaintOn && !UrstaThemeViewIsExcludedSurface(view)) {
-        if ([view isKindOfClass:[UITableViewCell class]] || [view isKindOfClass:[UICollectionViewCell class]]) {
-            UIColor *paint = UrstaThemePaintColorForView(view);
-            if (!view.backgroundColor ||
-                [view.backgroundColor isEqual:[UIColor clearColor]] ||
-                UrstaThemeColorIsNeutralBackdrop(view.backgroundColor, view.traitCollection) ||
-                UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied])
-                UrstaThemePaintView(view, paint);
-            UIView *cv = [view isKindOfClass:[UITableViewCell class]]
-                ? ((UITableViewCell *)view).contentView
-                : ((UICollectionViewCell *)view).contentView;
-            if (cv && (!cv.backgroundColor ||
-                [cv.backgroundColor isEqual:[UIColor clearColor]] ||
-                UrstaThemeColorIsNeutralBackdrop(cv.backgroundColor, cv.traitCollection) ||
-                UrstaThemeStateForView(cv, NO)[kUrstaThemePaintApplied]))
-                UrstaThemePaintView(cv, paint);
-            // The cell's own full-width background stack (feed posts):
-            // paint neutral backdrops inside the cell so the theme
-            // shows between/around content while scrolling, without
-            // scheduling a full walk per reused cell.
-            NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithArray:view.subviews];
-            while (stack.count > 0) {
-                UIView *sub = stack.lastObject;
-                [stack removeLastObject];
-                if (UrstaThemeShouldPaintBackdrop(sub)) {
-                    UrstaThemePaintView(sub, UrstaThemePaintColorForView(sub));
-                }
-                [stack addObjectsFromArray:sub.subviews];
-            }
+        if (UrstaThemeViewIsCellLike(view)) {
+            // Paint the cell/supplementary view and its neutral
+            // backdrop stack so the theme shows between/around content
+            // while scrolling, without a full walk per reused cell.
+            UrstaThemePaintCellLike(view, YES);
             return;
         }
         if (UrstaThemeShouldPaintBackdrop(view)) {
@@ -1539,10 +1720,10 @@ static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color)
     // opening the comments sheet); a theme failure must never crash IG.
     @try {
     if (!UrstaThemePaintingInternal && UrstaThemeCachedPaintOn && color &&
-        ![color isEqual:[UIColor clearColor]] &&
-        UrstaThemeViewIsBackdropCandidate(view) &&
         UrstaThemeColorIsNeutralBackdrop(color, view.traitCollection) &&
-        !UrstaThemeViewIsExcludedSurface(view)) {
+        UrstaThemeViewIsBackdropCandidate(view) &&
+        !UrstaThemeViewIsExcludedSurface(view) &&
+        !UrstaThemeViewIsInPresentedSheet(view)) {
         // IG repainting a large surface neutral/black: paint theme color
         // instead, recording IG's color as the restore original.
         NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
@@ -1620,10 +1801,21 @@ static void UrstaThemeApplyOnMainQueueBody(void) {
         return;
     }
     UrstaThemeEnabledCached = YES;
+    // Every full apply re-checks the wallpaper file once (the 2s cache
+    // then serves the hot path), so a just-written/removed wallpaper
+    // can never be painted over by a stale active flag.
+    UrstaThemeInvalidateWallpaperCache(NO);
     const UrstaThemePreset *preset = UrstaThemeCurrentPreset();
     UIColor *primary = UrstaThemePrimaryColor(preset);
     UIColor *secondary = UrstaThemeSecondaryColor(preset);
-    BOOL gradientOn = [SPKUtils getBoolPref:kUrstaThemeGradientKey];
+    // A set wallpaper implies the background is on: the file's
+    // existence is explicit user intent, and the container/paint-clear
+    // must not silently vanish because the gradient toggle (a separate
+    // switch in another settings page) is off. The master switch above
+    // still gates everything. Removing the wallpaper returns control
+    // to the gradient toggle.
+    BOOL wallpaperOn = UrstaThemeWallpaperActive();
+    BOOL gradientOn = [SPKUtils getBoolPref:kUrstaThemeGradientKey] || wallpaperOn;
     BOOL chatOn = [SPKUtils getBoolPref:kUrstaThemeChatKey];
     UrstaThemeCachedPaintOn = gradientOn || chatOn;
     // Resolved by name and nil-checked: if a future Instagram renames the
@@ -1691,8 +1883,8 @@ static void UrstaThemeApplyOnMainQueueBody(void) {
                                     gradientOn, chatOn);
         }
     }
-    SPKLog(@"UrstaTheme", @"Applied preset %s gradient=%d chat=%d",
-           preset->identifier, gradientOn, chatOn);
+    SPKLog(@"UrstaTheme", @"Applied preset %s gradient=%d chat=%d wallpaper=%d",
+           preset->identifier, gradientOn, chatOn, wallpaperOn);
 }
 
 void UrstaThemeApply(void) {
@@ -1739,43 +1931,146 @@ void SPKInstallUrstaThemeHooksIfEnabled(void) {
 // background mock with a live dim slider; the file is written and the theme
 // enabled only on Apply. Cancel changes nothing.
 
-static UIViewController *UrstaThemeTopViewController(void) {
-    UIViewController *top = nil;
+// A view controller that can actually present right now, or nil while a
+// presentation/dismissal is in flight. The old top-VC walk returned the
+// PHPicker itself while it was being dismissed (loadObject completes
+// fast, dismissal takes ~0.35s), so presenting the preview on it was
+// silently dropped by UIKit and picking a wallpaper did nothing at all.
+static UIViewController *UrstaThemePresentableTopViewController(void) {
+    UIWindow *keyWindow = nil;
+    UIWindow *fallbackWindow = nil;
     for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-        if ([scene isKindOfClass:[UIWindowScene class]])
-            for (UIWindow *w in ((UIWindowScene *)scene).windows)
-                if (w.isKeyWindow) top = w.rootViewController;
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.windowLevel != UIWindowLevelNormal ||
+                window.hidden || !window.rootViewController) continue;
+            if (window.isKeyWindow) keyWindow = window;
+            else if (!fallbackWindow) fallbackWindow = window;
+        }
     }
-    while (top.presentedViewController) top = top.presentedViewController;
+    UIViewController *top = (keyWindow ?: fallbackWindow).rootViewController;
+    while (top.presentedViewController) {
+        if (top.presentedViewController.isBeingDismissed) return nil;
+        top = top.presentedViewController;
+    }
+    if (!top || top.isBeingDismissed || top.isBeingPresented ||
+        !top.view.window) {
+        return nil;
+    }
     return top;
 }
 
+// Present with retries while transitions settle. onFailure runs only
+// after every attempt failed, so callers can fall back (wallpaper:
+// apply directly) instead of silently losing the user's pick.
+static void UrstaThemePresentViewController(UIViewController *viewController,
+                                            NSInteger attemptsLeft,
+                                            BOOL (^isFinished)(void),
+                                            void (^onFailure)(void)) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (viewController.presentingViewController ||
+            viewController.view.window) {
+            return; // Already presented by an earlier attempt.
+        }
+        UIViewController *top = UrstaThemePresentableTopViewController();
+        if (top) {
+            [top presentViewController:viewController animated:YES completion:nil];
+            // Verify on the next runloop that it really landed: a
+            // presentation UIKit drops (presenter mid-transition) never
+            // sets presentingViewController. Checking later than this
+            // would mistake a fast user cancel for a dropped present
+            // and re-present what they just dismissed.
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (viewController.presentingViewController ||
+                    viewController.view.window ||
+                    (isFinished && isFinished())) {
+                    return;
+                }
+                if (attemptsLeft > 0) {
+                    UrstaThemePresentViewController(viewController, attemptsLeft - 1, isFinished, onFailure);
+                } else if (onFailure) {
+                    onFailure();
+                }
+            });
+            return;
+        }
+        if (attemptsLeft > 0) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                UrstaThemePresentViewController(viewController, attemptsLeft - 1, isFinished, onFailure);
+            });
+        } else {
+            SPKLog(@"UrstaTheme", @"No presentable view controller for %@",
+                   NSStringFromClass([viewController class]));
+            if (onFailure) onFailure();
+        }
+    });
+}
+
 static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
+    if (!image || image.size.width <= 0 || image.size.height <= 0) {
+        SPKLog(@"UrstaTheme", @"Wallpaper apply: empty image, nothing written");
+        return;
+    }
+    dim = MIN(0.8, MAX(0.0, dim));
+    // Always redraw at scale 1 capped to 1600px: normalizes EXIF
+    // orientation (a portrait pick must not come back rotated) and
+    // guarantees a CGImage-backed bitmap JPEG encoding cannot fail on.
     CGFloat maxDim = 1600.0;
     CGFloat scale = MIN(1.0, maxDim / MAX(image.size.width, image.size.height));
-    if (scale < 1.0) {
-        CGSize size = CGSizeMake(image.size.width * scale, image.size.height * scale);
-        image = [[[UIGraphicsImageRenderer alloc] initWithSize:size]
-            imageWithActions:^(UIGraphicsImageRendererContext *c) {
-                [image drawInRect:CGRectMake(0, 0, size.width, size.height)];
-            }];
-    }
-    NSData *data = UIImageJPEGRepresentation(image, 0.85);
-    BOOL written = data && [data writeToFile:UrstaThemeBackgroundImagePath() atomically:YES];
-    SPKLog(@"UrstaTheme", @"Wallpaper apply written=%d bytes=%lu dim=%.2f",
-           written, (unsigned long)data.length, dim);
-    if (!written) return;
-    // A picked wallpaper must show immediately: enable the theme and its
-    // background instead of hiding behind two switches.
+    CGSize size = CGSizeMake(MAX(1.0, image.size.width * scale),
+                             MAX(1.0, image.size.height * scale));
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1.0;
+    format.opaque = YES;
+    UIImage *normalized = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *c) {
+            [image drawInRect:CGRectMake(0, 0, size.width, size.height)];
+            (void)c;
+        }];
+    NSData *data = UIImageJPEGRepresentation(normalized ?: image, 0.85);
+    NSString *path = UrstaThemeBackgroundImagePath();
+    [[NSFileManager defaultManager]
+        createDirectoryAtPath:[path stringByDeletingLastPathComponent]
+        withIntermediateDirectories:YES attributes:nil error:nil];
+    NSError *writeError = nil;
+    BOOL written = data.length > 0 &&
+        [data writeToFile:path options:NSDataWritingAtomic error:&writeError];
+    // Verify the file on disk decodes before enabling anything: a
+    // written-but-unreadable file would clear surfaces onto nothing.
+    UIImage *verify = written ? [UIImage imageWithContentsOfFile:path] : nil;
+    SPKLog(@"UrstaTheme", @"Wallpaper apply written=%d bytes=%lu verified=%d dim=%.2f error=%@",
+           written, (unsigned long)data.length, verify != nil, dim, writeError);
+    if (!verify) return;
+    UrstaThemeInvalidateWallpaperCache(YES);
+    // A picked wallpaper must show immediately, even if the theme
+    // master/background switches were off: turn on everything it needs
+    // instead of hiding behind two switches. Written to both the
+    // effective (per-account) and global keys, because the wallpaper
+    // file itself is global: if the account PK was unresolved at pick
+    // time the write would land global while a later per-account read
+    // saw an explicit off, and the wallpaper would never show. Other
+    // accounts' explicit values still win over the global value.
+    NSNumber *storedDim = @(dim >= 0.02 ? dim * 100.0 : dim);
     SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
     SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
-    SPKPreferenceSetObject(@(dim), kUrstaThemeBackgroundDimKey);
-    [[NSUserDefaults standardUserDefaults] synchronize];
+    SPKPreferenceSetObject(storedDim, kUrstaThemeBackgroundDimKey);
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setObject:@YES forKey:kUrstaThemeEnabledKey];
+    [defaults setObject:@YES forKey:kUrstaThemeGradientKey];
+    [defaults setObject:storedDim forKey:kUrstaThemeBackgroundDimKey];
+    [defaults synchronize];
     [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+    // Belt and braces: apply directly too, in case the change observer
+    // was never registered. Apply is idempotent.
+    UrstaThemeApply();
 }
 
 @interface UrstaWallpaperPreviewViewController : UIViewController
 @property (nonatomic, strong) UIImage *wallpaperImage;
+/// Set the moment Apply/Cancel is tapped, so the presentation retry
+/// logic never mistakes a quick cancel for a dropped presentation.
+@property (nonatomic) BOOL urstaDidFinishHandling;
 @end
 
 @implementation UrstaWallpaperPreviewViewController {
@@ -1868,6 +2163,7 @@ static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
 }
 
 - (void)applyTapped {
+    self.urstaDidFinishHandling = YES;
     UIImage *image = self.wallpaperImage;
     CGFloat dim = _dimSlider.value;
     [self dismissViewControllerAnimated:YES completion:^{
@@ -1876,6 +2172,7 @@ static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
 }
 
 - (void)cancelTapped {
+    self.urstaDidFinishHandling = YES;
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
@@ -1912,45 +2209,120 @@ static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
 @interface UrstaThemePickerDelegate : NSObject <PHPickerViewControllerDelegate>
 @end
 @implementation UrstaThemePickerDelegate
+
 - (void)presentPreviewForImage:(UIImage *)image {
+    if (!image) return;
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIViewController *top = UrstaThemeTopViewController();
-        if (!top || !image) return;
-        UrstaWallpaperPreviewViewController *preview = [[UrstaWallpaperPreviewViewController alloc] init];
+        UrstaWallpaperPreviewViewController *preview =
+            [[UrstaWallpaperPreviewViewController alloc] init];
         preview.wallpaperImage = image;
         preview.modalPresentationStyle = UIModalPresentationFullScreen;
-        [top presentViewController:preview animated:YES completion:nil];
+        // Retry while the picker dismissal / settings transitions
+        // settle; if the preview truly cannot present, apply the pick
+        // directly with the current dim instead of losing it silently.
+        UrstaThemePresentViewController(preview, 8,
+            ^BOOL { return preview.urstaDidFinishHandling; },
+            ^{
+                SPKLog(@"UrstaTheme", @"Wallpaper preview could not present; applying directly");
+                CGFloat dim = [SPKUtils getDoublePref:kUrstaThemeBackgroundDimKey];
+                dim = dim > 1.0 ? dim / 100.0 : MAX(0.0, dim);
+                UrstaThemeApplyPickedWallpaper(image, dim);
+            });
     });
 }
-- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
-    PHPickerResult *result = results.firstObject;
-    [picker dismissViewControllerAnimated:YES completion:nil];
-    if (!result) return;
-    [result.itemProvider loadObjectOfClass:[UIImage class] completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
-        if ([object isKindOfClass:[UIImage class]]) {
-            [self presentPreviewForImage:(UIImage *)object];
+
+// Load the picked image through every representation the provider
+// offers, in order: UIImage object, then data for each registered
+// image type (a provider may register only public.heic/jpeg/png, for
+// which a public.image data request can fail), then a file copy.
+- (void)loadImageFromProvider:(NSItemProvider *)provider
+                   typeIndex:(NSUInteger)typeIndex
+                  completion:(void (^)(UIImage * _Nullable))completion {
+    NSArray<NSString *> *types = provider.registeredTypeIdentifiers;
+    if (typeIndex >= types.count) {
+        completion(nil);
+        return;
+    }
+    NSString *type = types[typeIndex];
+    UTType *utType = [UTType typeWithIdentifier:type];
+    if (![utType conformsToType:UTTypeImage]) {
+        [self loadImageFromProvider:provider typeIndex:typeIndex + 1 completion:completion];
+        return;
+    }
+    [provider loadDataRepresentationForTypeIdentifier:type
+                                    completionHandler:^(NSData *data, NSError *error) {
+        UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
+        SPKLog(@"UrstaTheme", @"Wallpaper load type=%@ bytes=%lu image=%d err=%@",
+               type, (unsigned long)data.length, image != nil, error);
+        if (image) {
+            completion(image);
             return;
         }
-        SPKLog(@"UrstaTheme", @"Wallpaper loadObject failed: %@", error);
-        [result.itemProvider loadDataRepresentationForTypeIdentifier:@"public.image"
-                                                  completionHandler:^(NSData *data, NSError *dataError) {
-            UIImage *fallback = data ? [UIImage imageWithData:data] : nil;
-            SPKLog(@"UrstaTheme", @"Wallpaper fallback data=%lu image=%d err=%@",
-                   (unsigned long)data.length, fallback != nil, dataError);
-            if (fallback) [self presentPreviewForImage:fallback];
+        [provider loadFileRepresentationForTypeIdentifier:type
+                                        completionHandler:^(NSURL *url, NSError *fileError) {
+            // The file is deleted when this handler returns: read now.
+            NSData *fileData = url ? [NSData dataWithContentsOfURL:url] : nil;
+            UIImage *fileImage = fileData.length ? [UIImage imageWithData:fileData] : nil;
+            SPKLog(@"UrstaTheme", @"Wallpaper file load type=%@ bytes=%lu image=%d err=%@",
+                   type, (unsigned long)fileData.length, fileImage != nil, fileError);
+            if (fileImage) {
+                completion(fileImage);
+            } else {
+                [self loadImageFromProvider:provider typeIndex:typeIndex + 1 completion:completion];
+            }
         }];
     }];
 }
+
+- (void)loadPickedImage:(PHPickerResult *)result {
+    NSItemProvider *provider = result.itemProvider;
+    [provider loadObjectOfClass:[UIImage class]
+              completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
+        if ([object isKindOfClass:[UIImage class]] &&
+            ((UIImage *)object).size.width > 0) {
+            [self presentPreviewForImage:(UIImage *)object];
+            return;
+        }
+        SPKLog(@"UrstaTheme", @"Wallpaper loadObject failed: %@ types=%@",
+               error, provider.registeredTypeIdentifiers);
+        [self loadImageFromProvider:provider typeIndex:0
+                         completion:^(UIImage * _Nullable image) {
+            if (image) {
+                [self presentPreviewForImage:image];
+            } else {
+                SPKLog(@"UrstaTheme", @"Wallpaper pick could not be loaded in any representation");
+            }
+        }];
+    }];
+}
+
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    PHPickerResult *result = results.firstObject;
+    // Sequence load + preview AFTER dismissal completes. The old code
+    // dismissed and loaded in parallel; the load usually won, and the
+    // preview presentation landed on the still-dismissing picker and
+    // was dropped -- picking a wallpaper appeared to do nothing.
+    [picker dismissViewControllerAnimated:YES completion:^{
+        if (result) [self loadPickedImage:result];
+    }];
+}
 @end
+
 void UrstaThemePickBackgroundImage(void) {
     PHPickerConfiguration *config = [[PHPickerConfiguration alloc] init];
     config.filter = [PHPickerFilter imagesFilter];
     config.selectionLimit = 1;
     PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
+    // One shared delegate for the process: picker.delegate is weak, and
+    // replacing a static delegate on every pick could drop the delegate
+    // of a picker still on screen.
     static UrstaThemePickerDelegate *delegate;
-    delegate = [UrstaThemePickerDelegate new];
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ delegate = [UrstaThemePickerDelegate new]; });
     picker.delegate = delegate;
-    [UrstaThemeTopViewController() presentViewController:picker animated:YES completion:nil];
+    UrstaThemePresentViewController(picker, 8, nil, ^{
+        SPKLog(@"UrstaTheme", @"Wallpaper picker could not present");
+    });
 }
 UIImage *UrstaThemeBackgroundImageThumbnail(void) {
     UIImage *image = UrstaThemeBackgroundImage();
@@ -1997,11 +2369,14 @@ void UrstaThemePickColorForKey(NSString *prefKey, BOOL selectsCustomPreset) {
     UIColor *current = UrstaThemeColorFromHex([SPKUtils getStringPref:prefKey]);
     if (current) picker.selectedColor = current;
     static UrstaThemeColorPickerDelegate *delegate;
-    delegate = [UrstaThemeColorPickerDelegate new];
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ delegate = [UrstaThemeColorPickerDelegate new]; });
     delegate.prefKey = prefKey;
     delegate.selectsCustomPreset = selectsCustomPreset;
     picker.delegate = delegate;
-    [UrstaThemeTopViewController() presentViewController:picker animated:YES completion:nil];
+    UrstaThemePresentViewController(picker, 8, nil, ^{
+        SPKLog(@"UrstaTheme", @"Color picker could not present");
+    });
 }
 
 BOOL UrstaThemeHasColorForKey(NSString *prefKey) {
@@ -2021,5 +2396,10 @@ void UrstaThemeResetCustomColors(void) {
 
 void UrstaThemeRemoveBackgroundImage(void) {
     [[NSFileManager defaultManager] removeItemAtPath:UrstaThemeBackgroundImagePath() error:nil];
+    // Drop both caches before applying, or the stale "wallpaper active"
+    // flag keeps surfaces cleared onto the gradient for up to 2s and
+    // the decoded image could be served again from the thumbnail.
+    UrstaThemeInvalidateWallpaperCache(YES);
     [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+    UrstaThemeApply();
 }

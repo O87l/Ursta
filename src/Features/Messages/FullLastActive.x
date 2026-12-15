@@ -136,6 +136,10 @@ static NSAttributedString *SPKFormattedPresenceAttributedString(NSAttributedStri
 }
 
 static void SPKRewriteLastActiveSubtitle(IGDirectLeftAlignedTitleView *titleView) {
+    // Runs from setTitleViewModel:/layoutSubviews while the thread header
+    // is built on every DM open. The delegate/view-model probes used to sit
+    // OUTSIDE the @try; a renamed accessor there crashed entering a chat.
+    @try {
     if (!SPKLastActiveEnabled())
         return;
     if (![titleView respondsToSelector:@selector(_currentSubtitleViewModel)])
@@ -149,7 +153,6 @@ static void SPKRewriteLastActiveSubtitle(IGDirectLeftAlignedTitleView *titleView
     if (!date)
         return;
 
-    @try {
         id current = [subtitle valueForKey:@"text"];
         if (![current isKindOfClass:[NSAttributedString class]])
             return;

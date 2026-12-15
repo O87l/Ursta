@@ -23,7 +23,11 @@
 #import "../../Utils.h"
 #import "DMGifTitle.h"
 
-static __unsafe_unretained id sSPKDMComposerForOverflowMenu = nil;
+// Weak, never __unsafe_unretained: the composer can dealloc while this
+// context is still set (thread closed without menuDidDismiss), and the
+// next IGDSMenu/prism-menu init anywhere would dereference a dangling
+// pointer — an EXC_BAD_ACCESS no @try can catch.
+static __weak id sSPKDMComposerForOverflowMenu = nil;
 // Tracked per row: IGDSMenu renders through a prism menu it builds itself, so the
 // same composer menu passes through both injection points and each row must be
 // claimed by exactly one of them.
@@ -39,14 +43,21 @@ static id (*orig_SPKDMPrismMenuInit6)(id, SEL, NSArray *, id, BOOL, BOOL, BOOL, 
 
 
 static id SPKDMComposerSenderTarget(id composer) {
-    if ([composer respondsToSelector:@selector(buttonDelegate)]) {
-        return ((id (*)(id, SEL))objc_msgSend)(composer, @selector(buttonDelegate));
+    @try {
+        if ([composer respondsToSelector:@selector(buttonDelegate)]) {
+            return ((id (*)(id, SEL))objc_msgSend)(composer, @selector(buttonDelegate));
+        }
+    } @catch (__unused NSException *exception) {
+        return nil;
     }
     // IG 435+: the overflow controller holds a delegate that may be a wrapper
     // around the composer rather than the composer itself.
     id innerComposer = SPKDirectValueForSelectorNamed(composer, @"composer");
-    if ([innerComposer respondsToSelector:@selector(buttonDelegate)]) {
-        return ((id (*)(id, SEL))objc_msgSend)(innerComposer, @selector(buttonDelegate));
+    @try {
+        if ([innerComposer respondsToSelector:@selector(buttonDelegate)]) {
+            return ((id (*)(id, SEL))objc_msgSend)(innerComposer, @selector(buttonDelegate));
+        }
+    } @catch (__unused NSException *exception) {
     }
     return nil;
 }
@@ -484,25 +495,46 @@ static void SPKDMAllowSubmenuDynamicWidth(id view, NSArray *elements) {
     ((void (*)(id, SEL, BOOL))objc_msgSend)(view, selector, YES);
 }
 
+static NSArray *SPKDMInjectedElementsOrOriginal(NSArray *elements) {
+    // Injection runs BEFORE the original initializer; an exception here
+    // would abort menu construction (and, for menus IG builds while a
+    // thread opens, the thread itself). Fall back to IG's own elements.
+    @try {
+        NSArray *injected = SPKDMPrismMenuElementsWithInjections(elements);
+        return [injected isKindOfClass:[NSArray class]] ? injected : elements;
+    } @catch (__unused NSException *exception) {
+        return elements;
+    }
+}
+
 static id SPKDMPrismMenuViewInit3(id self, SEL _cmd, NSArray *elements, id headerText, BOOL edrEnabled) {
-    NSArray *injected = SPKDMPrismMenuElementsWithInjections(elements);
-    id view = orig_SPKDMPrismMenuViewInit3(self, _cmd, injected, headerText, edrEnabled);
-    SPKDMAllowSubmenuDynamicWidth(view, injected);
-    SPKDMGifTitleRegisterMenuView(view);
+    NSArray *injected = SPKDMInjectedElementsOrOriginal(elements);
+    id view = orig_SPKDMPrismMenuViewInit3 ? orig_SPKDMPrismMenuViewInit3(self, _cmd, injected, headerText, edrEnabled) : self;
+    @try {
+        SPKDMAllowSubmenuDynamicWidth(view, injected);
+        SPKDMGifTitleRegisterMenuView(view);
+    } @catch (__unused NSException *exception) {
+    }
     return view;
 }
 
 static id SPKDMPrismMenuViewInit5(id self, SEL _cmd, NSArray *elements, id headerText, BOOL edrEnabled, BOOL allowScrollingItems, BOOL allowMixedTextAlignment) {
-    NSArray *injected = SPKDMPrismMenuElementsWithInjections(elements);
-    id view = orig_SPKDMPrismMenuViewInit5(self, _cmd, injected, headerText, edrEnabled, allowScrollingItems, allowMixedTextAlignment);
-    SPKDMAllowSubmenuDynamicWidth(view, injected);
-    SPKDMGifTitleRegisterMenuView(view);
+    NSArray *injected = SPKDMInjectedElementsOrOriginal(elements);
+    id view = orig_SPKDMPrismMenuViewInit5 ? orig_SPKDMPrismMenuViewInit5(self, _cmd, injected, headerText, edrEnabled, allowScrollingItems, allowMixedTextAlignment) : self;
+    @try {
+        SPKDMAllowSubmenuDynamicWidth(view, injected);
+        SPKDMGifTitleRegisterMenuView(view);
+    } @catch (__unused NSException *exception) {
+    }
     return view;
 }
 
 static id SPKDMPrismMenuInit3(id self, SEL _cmd, NSArray *elements, id headerText, BOOL edrEnabled) {
-    id menu = orig_SPKDMPrismMenuInit3(self, _cmd, SPKDMPrismMenuElementsWithInjections(elements), headerText, edrEnabled);
-    SPKDMGifTitleRegisterMenuView(menu);
+    id menu = orig_SPKDMPrismMenuInit3 ? orig_SPKDMPrismMenuInit3(self, _cmd, SPKDMInjectedElementsOrOriginal(elements), headerText, edrEnabled) : self;
+    @try {
+        SPKDMGifTitleRegisterMenuView(menu);
+    } @catch (__unused NSException *exception) {
+    }
     return menu;
 }
 
@@ -515,15 +547,18 @@ static id SPKDMPrismMenuInit6(id self,
                               BOOL allowScrollingItems,
                               BOOL allowMixedTextAlignment,
                               BOOL enableScrollToDismiss) {
-    id menu = orig_SPKDMPrismMenuInit6(self,
+    id menu = orig_SPKDMPrismMenuInit6 ? orig_SPKDMPrismMenuInit6(self,
                                        _cmd,
-                                       SPKDMPrismMenuElementsWithInjections(elements),
+                                       SPKDMInjectedElementsOrOriginal(elements),
                                        headerText,
                                        edrEnabled,
                                        allowScrollingItems,
                                        allowMixedTextAlignment,
-                                       enableScrollToDismiss);
-    SPKDMGifTitleRegisterMenuView(menu);
+                                       enableScrollToDismiss) : self;
+    @try {
+        SPKDMGifTitleRegisterMenuView(menu);
+    } @catch (__unused NSException *exception) {
+    }
     return menu;
 }
 
@@ -550,8 +585,12 @@ static void SPKDMClearUploadComposerContext(void) {
     }
 
     SPKDMSetUploadComposerContext(composer);
-    id result = %orig;
-    SPKDMClearUploadComposerContext();
+    id result = nil;
+    @try {
+        result = %orig;
+    } @finally {
+        SPKDMClearUploadComposerContext();
+    }
     return result;
 }
 
@@ -622,6 +661,7 @@ static void SPKDMClearUploadComposerContext(void) {
 %end
 
 static id SPKDMProcessMenuItems(id menuItems) {
+    @try {
     if (sSPKDMComposerForOverflowMenu && [menuItems isKindOfClass:NSArray.class]) {
         NSArray *extraItems = SPKDMComposerExtraMenuItems(sSPKDMComposerForOverflowMenu);
         if (extraItems.count > 0) {
@@ -629,6 +669,8 @@ static id SPKDMProcessMenuItems(id menuItems) {
             [mutableItems addObjectsFromArray:extraItems];
             return [mutableItems copy];
         }
+    }
+    } @catch (__unused NSException *exception) {
     }
     return menuItems;
 }
@@ -670,12 +712,15 @@ static id SPKDMProcessMenuItems(id menuItems) {
                                userSession:(id)userSession
                                 tapHandler:(id)tapHandler {
     id config = %orig(options, viewModel, contentType, isSticker, isMusicSticker, directNuxManager, sessionUserDefaults, launcherSet, userSession, tapHandler);
-    SPKDMGifTitleNoteMenuViewModel(viewModel);
-    if ([SPKUtils getBoolPref:@"downloads_audio_enabled"] &&
-        [SPKUtils getBoolPref:@"msgs_download_audio_messages"] &&
-        [SPKAudioDownloadCoordinator bestAudioURLFromMediaObject:viewModel]) {
-        sSPKDMAudioRowPending = YES;
-        sSPKDMAudioRowViewModel = viewModel;
+    @try {
+        SPKDMGifTitleNoteMenuViewModel(viewModel);
+        if ([SPKUtils getBoolPref:@"downloads_audio_enabled"] &&
+            [SPKUtils getBoolPref:@"msgs_download_audio_messages"] &&
+            [SPKAudioDownloadCoordinator bestAudioURLFromMediaObject:viewModel]) {
+            sSPKDMAudioRowPending = YES;
+            sSPKDMAudioRowViewModel = viewModel;
+        }
+    } @catch (__unused NSException *exception) {
     }
     return config;
 }

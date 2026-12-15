@@ -77,14 +77,17 @@ static NSString *UrstaPerChatCachedKey;
         forField:(NSString *)field
         threadId:(NSString *)threadId
         snapshot:(NSDictionary *)snapshot {
-    if (threadId.length == 0 || field.length == 0)
+    if (![threadId isKindOfClass:[NSString class]] || threadId.length == 0 ||
+        ![field isKindOfClass:[NSString class]] || field.length == 0)
         return;
     NSMutableDictionary *all = [[self allEntries] mutableCopy];
     NSMutableDictionary *entry = [all[threadId] mutableCopy] ?: [NSMutableDictionary dictionary];
     // Refresh the render snapshot whenever the caller has a fresher one.
-    for (NSString *key in @[ @"threadName", @"isGroup", @"users", @"groupPhotoUrl" ]) {
-        if (snapshot[key] != nil)
-            entry[key] = snapshot[key];
+    if ([snapshot isKindOfClass:[NSDictionary class]]) {
+        for (NSString *key in @[ @"threadName", @"isGroup", @"users", @"groupPhotoUrl" ]) {
+            if (snapshot[key] != nil)
+                entry[key] = snapshot[key];
+        }
     }
     if (UrstaPerChatValueIsOverride(value))
         entry[field] = value;
@@ -102,7 +105,7 @@ static NSString *UrstaPerChatCachedKey;
 }
 
 + (void)removeEntryForThreadId:(NSString *)threadId {
-    if (threadId.length == 0)
+    if (![threadId isKindOfClass:[NSString class]] || threadId.length == 0)
         return;
     NSMutableDictionary *all = [[self allEntries] mutableCopy];
     if (all[threadId] == nil)
@@ -196,7 +199,8 @@ static void UrstaPerChatConfigureCell(UITableViewCell *cell, NSDictionary *entry
     content.secondaryText = participants.length > 0
                                 ? [NSString stringWithFormat:@"%@ · %@", summary, participants]
                                 : summary;
-    content.image = [UIImage systemImageNamed:[entry[@"isGroup"] boolValue] ? @"person.3" : @"person.crop.circle"];
+    id isGroupValue = entry[@"isGroup"];
+    content.image = [UIImage systemImageNamed:([isGroupValue respondsToSelector:@selector(boolValue)] && [isGroupValue boolValue]) ? @"person.3" : @"person.crop.circle"];
     content.imageProperties.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
     cell.contentConfiguration = content;
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -440,8 +444,8 @@ static void UrstaPerChatConfigureCell(UITableViewCell *cell, NSDictionary *entry
     NSDictionary *section = [self fieldSections][indexPath.section];
     NSString *value = section[@"values"][indexPath.row];
     NSString *threadId = self.threadEntry[@"threadId"];
-    NSString *current = [UrstaPerChatSettingsStore entryForThreadId:threadId][section[@"field"]]
-                        ?: kUrstaPerChatInherit;
+    id storedCurrent = [UrstaPerChatSettingsStore entryForThreadId:threadId][section[@"field"]];
+    NSString *current = [storedCurrent isKindOfClass:[NSString class]] ? storedCurrent : kUrstaPerChatInherit;
     UIListContentConfiguration *content = [UIListContentConfiguration cellConfiguration];
     content.text = section[@"labels"][indexPath.row];
     content.textProperties.color = [SPKUtils SPKColor_InstagramPrimaryText];

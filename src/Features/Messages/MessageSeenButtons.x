@@ -1168,6 +1168,10 @@ static void SPKInstallThreadSeenBubble(UIViewController *controller, BOOL refres
         // bubbleEffect in SPKApplyThreadSeenBubbleMaterial), so it redacts on
         // capture and morphs with the button (iOS 26 menu glass animation).
         inner = [[SPKChromeButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:size];
+        if (!inner) {
+            [container removeFromSuperview];
+            return;
+        }
         [inner setIconResource:kSPKSeenMessagesBarIconResource pointSize:24.0];
         inner.iconTint = UIColor.labelColor;
         inner.bubbleColor = UIColor.clearColor;
@@ -1213,10 +1217,13 @@ static void SPKReconcileThreadSeenPlacement(UIViewController *controller) {
         return;
 
     // Rebuild the nav bar so the top button appears/disappears for the new pref.
-    if ([controller respondsToSelector:@selector(refreshRightBarButtonItems)])
-        [controller performSelector:@selector(refreshRightBarButtonItems)];
-    else if ([controller respondsToSelector:@selector(updateThreadNavigationBar)])
-        [controller performSelector:@selector(updateThreadNavigationBar)];
+    @try {
+        if ([controller respondsToSelector:@selector(refreshRightBarButtonItems)])
+            [controller performSelector:@selector(refreshRightBarButtonItems)];
+        else if ([controller respondsToSelector:@selector(updateThreadNavigationBar)])
+            [controller performSelector:@selector(updateThreadNavigationBar)];
+    } @catch (__unused NSException *exception) {
+    }
 
     if (SPKThreadSeenBubbleEnabled()) {
         SPKThreadSeenBubbleActiveVC = controller;
@@ -1241,13 +1248,20 @@ static void SPKReconcileThreadSeenPlacement(UIViewController *controller) {
         %orig(items);
         return;
     }
+    // Runs while the thread nav bar is built on every DM open; any failure
+    // in our filtering/button construction must hand IG its original items
+    // instead of taking the chat down.
+    NSArray<UIBarButtonItem *> *resultItems = items;
+    @try {
     NSMutableArray *new_items = [[items filteredArrayUsingPredicate:
-                                            [NSPredicate predicateWithBlock:^BOOL(UIBarButtonItem *value, NSDictionary *_) {
-                                                if ([value.accessibilityIdentifier isEqualToString:@"spk-seen-btn"]) {
+                                            [NSPredicate predicateWithBlock:^BOOL(id value, NSDictionary *_) {
+                                                if (![value isKindOfClass:[UIBarButtonItem class]])
+                                                    return true;
+                                                if ([((UIBarButtonItem *)value).accessibilityIdentifier isEqualToString:@"spk-seen-btn"]) {
                                                     return false;
                                                 }
                                                 if ([SPKUtils getBoolPref:@"msgs_hide_reels_blend"]) {
-                                                    return ![value.accessibilityIdentifier isEqualToString:@"blend-button"];
+                                                    return ![((UIBarButtonItem *)value).accessibilityIdentifier isEqualToString:@"blend-button"];
                                                 }
 
                                                 return true;
@@ -1268,11 +1282,16 @@ static void SPKReconcileThreadSeenPlacement(UIViewController *controller) {
             chromeButton.menu = SPKDirectSeenButtonMenu(nearestVC);
             chromeButton.showsMenuAsPrimaryAction = NO;
             chromeButton.menuWillDisplayHandler = ^{ SPKPlayButtonTappedHaptic(); };
-            [new_items addObject:seenButton];
+            if (seenButton)
+                [new_items addObject:seenButton];
         }
     }
 
-    %orig([new_items copy]);
+    resultItems = [new_items copy];
+    } @catch (__unused NSException *exception) {
+        resultItems = items;
+    }
+    %orig(resultItems);
 }
 
 // Messages seen button
@@ -1316,14 +1335,17 @@ if ([nearestVC isKindOfClass:%c(IGDirectThreadViewController)]) {
     // even though no bubble exists yet).
     SPKThreadSeenBubbleActiveVC = self;
     if (SPKThreadSeenBubbleEnabled()) {
-        // Fresh appearance always starts at the home position.
-        UIView *existing = SPKThreadSeenBubbleContainer(self);
-        if (existing)
-            SPKSetThreadSeenBubbleDisplaced(existing, NO);
-        SPKInstallThreadSeenBubble(self, YES);
-        SPKEnsureThreadSeenKeyboardObserver(self);
-        SPKEnsureThreadSeenScrollWatcher(self);
-        SPKUpdateThreadSeenBubbleVisibility(self, NO);
+        @try {
+            // Fresh appearance always starts at the home position.
+            UIView *existing = SPKThreadSeenBubbleContainer(self);
+            if (existing)
+                SPKSetThreadSeenBubbleDisplaced(existing, NO);
+            SPKInstallThreadSeenBubble(self, YES);
+            SPKEnsureThreadSeenKeyboardObserver(self);
+            SPKEnsureThreadSeenScrollWatcher(self);
+            SPKUpdateThreadSeenBubbleVisibility(self, NO);
+        } @catch (__unused NSException *exception) {
+        }
     }
 }
 
@@ -1332,21 +1354,32 @@ if ([nearestVC isKindOfClass:%c(IGDirectThreadViewController)]) {
     SPK_PERF_SCOPE(@"MessageSeenButtons.viewDidLayoutSubviews");
     // Cheap reposition only — the bubble is installed in viewDidAppear. Avoids
     // rebuilding thread context on every layout pass.
-    if (SPKThreadSeenBubbleEnabled())
-        SPKLayoutThreadSeenBubble(self);
+    if (SPKThreadSeenBubbleEnabled()) {
+        @try {
+            SPKLayoutThreadSeenBubble(self);
+        } @catch (__unused NSException *exception) {
+        }
+    }
 }
 
 // Composer text listener callback — hide the bubble the moment you start typing,
 // bring it back when the composer is cleared.
 - (void)composer:(id)composer didChangeToText:(id)text mode:(id)mode {
     %orig;
-    if (SPKThreadSeenBubbleEnabled())
-        SPKUpdateThreadSeenBubbleVisibility(self, YES);
+    if (SPKThreadSeenBubbleEnabled()) {
+        @try {
+            SPKUpdateThreadSeenBubbleVisibility(self, YES);
+        } @catch (__unused NSException *exception) {
+        }
+    }
     // Mark seen the moment you start typing a reply. The auto-seen pipeline is
     // debounced per source+reason, so it fires once when the composer goes from
     // empty to non-empty rather than on every keystroke.
-    if (SPKAutoSeenOnTypingEnabled() && SPKThreadComposerTextLength(self) > 0)
-        SPKTriggerAutoSeenForSource(self, @"typing");
+    @try {
+        if (SPKAutoSeenOnTypingEnabled() && SPKThreadComposerTextLength(self) > 0)
+            SPKTriggerAutoSeenForSource(self, @"typing");
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 %new - (void)spk_didTapThreadSeenBubble:(UIButton *)sender {
@@ -1428,6 +1461,7 @@ if (SPKMarkDirectThreadMessagesAsSeen(self)) {
         %orig;
         return;
     }
+    @try {
     if (self.isMovingFromParentViewController || self.isBeingDismissed || self.parentViewController == nil) {
         SPKDirectClearActiveThreadContextForController(self, @"viewDidDisappear");
         if (SPKThreadSeenBubbleActiveVC == self)
@@ -1440,15 +1474,20 @@ if (SPKMarkDirectThreadMessagesAsSeen(self)) {
                    threadId);
         }
     }
+    } @catch (__unused NSException *exception) {
+    }
     %orig;
 }
 
 - (void)dealloc {
-    if (SPKDirectSeenHooksNeeded()) {
-        SPKDirectClearActiveThreadContextForController(self, @"dealloc");
+    @try {
+        if (SPKDirectSeenHooksNeeded()) {
+            SPKDirectClearActiveThreadContextForController(self, @"dealloc");
+        }
+        SPKRemoveThreadSeenKeyboardObserver(self);
+        SPKRemoveThreadSeenScrollWatcher(self);
+    } @catch (__unused NSException *exception) {
     }
-    SPKRemoveThreadSeenKeyboardObserver(self);
-    SPKRemoveThreadSeenScrollWatcher(self);
     %orig;
 }
 %end
@@ -1506,7 +1545,10 @@ if (SPKMarkDirectThreadMessagesAsSeen(self)) {
                 expressiveTextMetadata:(id)expressiveTextMetadata {
     BOOL isReply = SPKValueIsPresent(quotedMessageId);
     %orig;
-    SPKMarkDirectThreadSeenAfterOutgoingMessage(self, isReply);
+    @try {
+        SPKMarkDirectThreadSeenAfterOutgoingMessage(self, isReply);
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 - (void)sendTextMessageWithText:(id)text
@@ -1526,7 +1568,10 @@ if (SPKMarkDirectThreadMessagesAsSeen(self)) {
                 expressiveTextMetadata:(id)expressiveTextMetadata {
     BOOL isReply = SPKValueIsPresent(quotedMessage);
     %orig;
-    SPKMarkDirectThreadSeenAfterOutgoingMessage(self, isReply);
+    @try {
+        SPKMarkDirectThreadSeenAfterOutgoingMessage(self, isReply);
+    } @catch (__unused NSException *exception) {
+    }
 }
 %end
 

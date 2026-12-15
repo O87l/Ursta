@@ -23,14 +23,24 @@
 
 %hook IGDirectInboxListAdapterDataSource
 - (id)objectsForListAdapter:(id)arg1 {
-    return UrstaMsgFilterInboxObjects(%orig());
+    id objects = %orig();
+    @try {
+        return UrstaMsgFilterInboxObjects(objects);
+    } @catch (__unused NSException *exception) {
+        return objects;
+    }
 }
 %end
 
 // Latest Swift data source (same class Tweak.x hooks for suggested chats).
 %hook _TtC34IGDirectInboxListAdapterDataSource34IGDirectInboxListAdapterDataSource
 - (id)objectsForListAdapter:(id)arg1 {
-    return UrstaMsgFilterInboxObjects(%orig());
+    id objects = %orig();
+    @try {
+        return UrstaMsgFilterInboxObjects(objects);
+    } @catch (__unused NSException *exception) {
+        return objects;
+    }
 }
 %end
 
@@ -140,13 +150,23 @@ static id UrstaMsgInboxContextMenuConfigurationCommon(id self, id indexPath, id 
 }
 
 static id UrstaMsgInboxContextMenuConfiguration(id self, SEL _cmd, id indexPath) {
-    return UrstaMsgInboxContextMenuConfigurationCommon(
-        self, indexPath, sUrstaOrigInboxContextMenuConfiguration(self, _cmd, indexPath));
+    id configuration = sUrstaOrigInboxContextMenuConfiguration
+                           ? sUrstaOrigInboxContextMenuConfiguration(self, _cmd, indexPath) : nil;
+    @try {
+        return UrstaMsgInboxContextMenuConfigurationCommon(self, indexPath, configuration);
+    } @catch (__unused NSException *exception) {
+        return configuration;
+    }
 }
 
 static id UrstaMsgInboxSwiftContextMenuConfiguration(id self, SEL _cmd, id indexPath) {
-    return UrstaMsgInboxContextMenuConfigurationCommon(
-        self, indexPath, sUrstaOrigInboxSwiftContextMenuConfiguration(self, _cmd, indexPath));
+    id configuration = sUrstaOrigInboxSwiftContextMenuConfiguration
+                           ? sUrstaOrigInboxSwiftContextMenuConfiguration(self, _cmd, indexPath) : nil;
+    @try {
+        return UrstaMsgInboxContextMenuConfigurationCommon(self, indexPath, configuration);
+    } @catch (__unused NSException *exception) {
+        return configuration;
+    }
 }
 
 static BOOL UrstaMsgHookInboxContextMenuOnClass(NSString *className, SEL selector, IMP replacement, IMP *orig) {

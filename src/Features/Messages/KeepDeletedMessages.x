@@ -68,9 +68,9 @@ static BOOL spkThreadBlockedBySeenList(NSString *threadId) {
 }
 
 static id spkIvar(id obj, const char *name) {
-    if (!obj || !name)
+    if (!obj || !name || object_isClass(obj))
         return nil;
-    Ivar iv = class_getInstanceVariable([obj class], name);
+    Ivar iv = class_getInstanceVariable(object_getClass(obj), name);
     // object_getIvar on a non-object ivar reinterprets scalar/struct bits as a
     // pointer; only object ivars (type encoding "@...") are safe to read as id.
     const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
@@ -84,9 +84,9 @@ static id spkIvar(id obj, const char *name) {
 }
 
 static void spkSetIvar(id obj, const char *name, id value) {
-    if (!obj || !name)
+    if (!obj || !name || object_isClass(obj))
         return;
-    Ivar iv = class_getInstanceVariable([obj class], name);
+    Ivar iv = class_getInstanceVariable(object_getClass(obj), name);
     const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
     if (!type || type[0] != '@')
         return;
@@ -109,17 +109,20 @@ static id spkIvarAny(id obj, NSArray<NSString *> *names) {
 }
 
 static double spkDoubleIvarAny(id obj, NSArray<NSString *> *names, double fallback) {
-    if (!obj)
+    if (!obj || object_isClass(obj))
         return fallback;
     for (NSString *n in names) {
-        Ivar iv = class_getInstanceVariable([obj class], n.UTF8String);
-        if (!iv)
+        Ivar iv = class_getInstanceVariable(object_getClass(obj), n.UTF8String);
+        const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
+        // Only read when the ivar really is a floating-point scalar of the
+        // width being read; a renamed/retyped ivar (BOOL, struct, Swift
+        // optional) read as double is garbage at best.
+        if (!type || (type[0] != 'd' && type[0] != 'f'))
             continue;
-        @try {
-            ptrdiff_t off = ivar_getOffset(iv);
-            return *(double *)((char *)(__bridge void *)obj + off);
-        } @catch (__unused id e) {
-        }
+        const char *base = (const char *)(__bridge void *)obj + ivar_getOffset(iv);
+        double value = (type[0] == 'd') ? *(const double *)base : (double)*(const float *)base;
+        if (isfinite(value))
+            return value;
     }
     return fallback;
 }
@@ -138,16 +141,26 @@ static Class spkDirectMessageCellClass(void) {
 }
 
 static long long spkIntegerIvar(id obj, const char *name, long long fallback) {
-    if (!obj || !name)
+    if (!obj || !name || object_isClass(obj))
         return fallback;
-    Ivar iv = class_getInstanceVariable([obj class], name);
-    if (!iv)
+    Ivar iv = class_getInstanceVariable(object_getClass(obj), name);
+    const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
+    if (!type)
         return fallback;
-    @try {
-        ptrdiff_t off = ivar_getOffset(iv);
-        return *(long long *)((char *)(__bridge void *)obj + off);
-    } @catch (__unused id e) {
-        return fallback;
+    // Width-aware read: `_reason` & friends are enums whose width changes
+    // between IG builds; always reading 8 bytes pulls in the neighbouring
+    // ivar and can turn a delete-for-you into an unsend (or vice versa).
+    const char *base = (const char *)(__bridge void *)obj + ivar_getOffset(iv);
+    switch (type[0]) {
+    case 'q': case 'l': return *(const long long *)base;
+    case 'Q': case 'L': return (long long)*(const unsigned long long *)base;
+    case 'i': return *(const int *)base;
+    case 'I': return *(const unsigned int *)base;
+    case 's': return *(const short *)base;
+    case 'S': return *(const unsigned short *)base;
+    case 'c': case 'B': return *(const signed char *)base;
+    case 'C': return *(const unsigned char *)base;
+    default: return fallback;
     }
 }
 
@@ -352,8 +365,13 @@ static NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *spkPreserved
     if ([saved isKindOfClass:NSDictionary.class]) {
         for (NSString *pk in saved) {
             NSArray *arr = [saved[pk] isKindOfClass:NSArray.class] ? saved[pk] : nil;
-            if (arr.count)
-                spkPreservedByPk[pk] = [NSMutableSet setWithArray:arr];
+            NSMutableSet *ids = NSMutableSet.set;
+            for (id value in arr ?: @[]) {
+                if ([value isKindOfClass:NSString.class] && [(NSString *)value length] > 0)
+                    [ids addObject:value];
+            }
+            if (ids.count)
+                spkPreservedByPk[pk] = ids;
         }
     }
 
@@ -362,7 +380,10 @@ static NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *spkPreserved
 
     if (legacy.count && currentPk.length) {
         NSMutableSet *bucket = spkPreservedByPk[currentPk] ?: NSMutableSet.set;
-        [bucket addObjectsFromArray:legacy];
+        for (id value in legacy) {
+            if ([value isKindOfClass:NSString.class] && [(NSString *)value length] > 0)
+                [bucket addObject:value];
+        }
         spkPreservedByPk[currentPk] = bucket;
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SPK_PRESERVED_LEGACY_KEY];
     }
@@ -513,21 +534,14 @@ static id spkReactionTargetMessage(NSString *messageId, id applicator, NSString 
     if (!messageId.length)
         return nil;
     @try {
-        Ivar iv = class_getInstanceVariable([applicator class], "_cache");
-        id cache = iv ? object_getIvar(applicator, iv) : nil;
+        id cache = spkIvar(applicator, "_cache");
         SEL sel = NSSelectorFromString(@"threadClientStateForThreadId:");
         if (cache && threadId.length && [cache respondsToSelector:sel]) {
             id state = ((id (*)(id, SEL, id))objc_msgSend)(cache, sel, threadId);
             if (state) {
-                for (Class c = [state class]; c && c != [NSObject class]; c = class_getSuperclass(c)) {
-                    Ivar di = class_getInstanceVariable(c, "_messagesByServerId");
-                    if (!di)
-                        continue;
-                    id dict = object_getIvar(state, di);
-                    if ([dict isKindOfClass:NSDictionary.class])
-                        return ((NSDictionary *)dict)[messageId];
-                    break;
-                }
+                id dict = spkIvar(state, "_messagesByServerId");
+                if ([dict isKindOfClass:NSDictionary.class])
+                    return ((NSDictionary *)dict)[messageId];
             }
         }
     } @catch (__unused id e) {
@@ -708,7 +722,10 @@ static BOOL spkProcessMessageUpdate(id update, NSString *ownerPk, NSString *thre
     if (logOn)
         spkDMCaptureNoteRemoveKeys(unsendKeys, applicator, ownerPk, threadId);
     if (keepOn && didPreserve)
-        spkSetIvar(update, "_removeMessages_messageKeys", nil);
+        // Empty array, never nil: the applicator reads this ivar as a
+        // non-optional collection, so nil here traps inside IG's own
+        // thread-sync on the next DM open.
+        spkSetIvar(update, "_removeMessages_messageKeys", @[]);
 
     return keepOn && didPreserve;
 }
@@ -1164,7 +1181,10 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
 
     BOOL activityOn = SPKPresenceNotificationsEnabled();
     if (!keepOn && !logOn && !toastOn && !reactionOn && !activityOn) {
-        invokeOriginal();
+        @try {
+            invokeOriginal();
+        } @catch (__unused NSException *exception) {
+        }
         return;
     }
 
@@ -1196,7 +1216,13 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
         // thread sync/open; the original applicator still runs below.
     }
 
-    invokeOriginal();
+    // The original applicator must run exactly once, and if our reflective
+    // pre-processing left IG's update objects in a shape it rejects, its
+    // exception must not take the thread (and app) down with it.
+    @try {
+        invokeOriginal();
+    } @catch (__unused NSException *exception) {
+    }
     @try {
         if (activityOn && ownerPk.length)
             SPKPresenceHandleDirectThreadUpdates(self, updates, ownerPk);
@@ -1210,6 +1236,8 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
 
     if (!preserved.count && !detected.count && !reactionPreviews.count)
         return;
+
+    @try {
 
     NSString *currentPk = spkCurrentUserPk();
     BOOL foreground = currentPk.length && [currentPk isEqualToString:ownerPk];
@@ -1241,7 +1269,12 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
             spkTrackSenderName(toastSid, toastSenderName);
     }
 
+    } @catch (__unused NSException *exception) {
+        return;
+    }
+
     dispatch_async(dispatch_get_main_queue(), ^{
+      @try {
         if (foreground)
             spkRefreshVisibleCellIndicators();
         if (toastOn) {
@@ -1256,32 +1289,38 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
             for (NSDictionary *preview in reactionPreviews)
                 spkShowUnsentReactionToast(preview, ownerName);
         }
+      } @catch (__unused NSException *exception) {
+      }
     });
 }
 
 static void (*orig_applyUpdatesUserAccess)(id, SEL, id, id, id);
 static void new_applyUpdatesUserAccess(id self, SEL _cmd, id updates, id completion, id userAccess) {
     spkHandleApplyUpdates(self, updates, ^{
-        orig_applyUpdatesUserAccess(self, _cmd, updates, completion, userAccess);
+        if (orig_applyUpdatesUserAccess)
+            orig_applyUpdatesUserAccess(self, _cmd, updates, completion, userAccess);
     });
 }
 
 static void (*orig_applyUpdatesCompletion)(id, SEL, id, id);
 static void new_applyUpdatesCompletion(id self, SEL _cmd, id updates, id completion) {
     spkHandleApplyUpdates(self, updates, ^{
-        orig_applyUpdatesCompletion(self, _cmd, updates, completion);
+        if (orig_applyUpdatesCompletion)
+            orig_applyUpdatesCompletion(self, _cmd, updates, completion);
     });
 }
 
 static void (*orig_applyUpdatesOnly)(id, SEL, id);
 static void new_applyUpdatesOnly(id self, SEL _cmd, id updates) {
     spkHandleApplyUpdates(self, updates, ^{
-        orig_applyUpdatesOnly(self, _cmd, updates);
+        if (orig_applyUpdatesOnly)
+            orig_applyUpdatesOnly(self, _cmd, updates);
     });
 }
 
 static void (*orig_removeMutationExecute)(id, SEL, id, id);
 static void new_removeMutationExecute(id self, SEL _cmd, id handler, id pkg) {
+    @try {
     NSArray *keys = spkIvar(self, "_messageKeys");
     long long reason = spkIntegerIvar(self, "_reason", -1);
 
@@ -1296,8 +1335,11 @@ static void new_removeMutationExecute(id self, SEL _cmd, id handler, id pkg) {
             }
         }
     }
+    } @catch (__unused NSException *exception) {
+    }
 
-    orig_removeMutationExecute(self, _cmd, handler, pkg);
+    if (orig_removeMutationExecute)
+        orig_removeMutationExecute(self, _cmd, handler, pkg);
 }
 
 static NSString *spkCellServerId(id cell) {
@@ -1505,11 +1547,12 @@ static void spkUpdateCellIndicator(id cell) {
 
 static void (*orig_configureCell)(id, SEL, id, id, id);
 static void new_configureCell(id self, SEL _cmd, id vm, id ringSpec, id launcherSet) {
-    orig_configureCell(self, _cmd, vm, ringSpec, launcherSet);
+    if (orig_configureCell)
+        orig_configureCell(self, _cmd, vm, ringSpec, launcherSet);
 
     if (!spkIndicatorEnabled())
         return;
-
+    @try {
     NSString *sid = spkCellServerId(self);
     if (sid.length) {
         id meta = nil;
@@ -1531,15 +1574,16 @@ static void new_configureCell(id self, SEL _cmd, id vm, id ringSpec, id launcher
         }
     }
 
-    @try {
-        spkUpdateCellIndicator(self);
+    spkUpdateCellIndicator(self);
     } @catch (__unused NSException *exception) {
     }
 }
 
 static void (*orig_cellLayoutSubviews)(id, SEL);
 static void new_cellLayoutSubviews(id self, SEL _cmd) {
-    orig_cellLayoutSubviews(self, _cmd);
+    if (orig_cellLayoutSubviews)
+        orig_cellLayoutSubviews(self, _cmd);
+    @try {
 
     // Hot path: only cells that actually carry an indicator badge need work here,
     // and that work is a pure reposition. Add/remove decisions stay in
@@ -1558,24 +1602,30 @@ static void new_cellLayoutSubviews(id self, SEL _cmd) {
                                           @"$__lazy_storage_$_messageContentContainerView" ])
                           ?: (UIView *)self;
     spkPositionIndicatorBadge(badge, self, content, host, sentByCurrentUser);
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 static void (*orig_addAccessory)(id, SEL, id);
 static void new_addAccessory(id self, SEL _cmd, id view) {
-    orig_addAccessory(self, _cmd, view);
+    if (orig_addAccessory)
+        orig_addAccessory(self, _cmd, view);
 
-    if (!spkIndicatorEnabled() || !spkCellIsPreserved(self) || ![view isKindOfClass:UIView.class])
-        return;
+    @try {
+        if (!spkIndicatorEnabled() || !spkCellIsPreserved(self) || ![view isKindOfClass:UIView.class])
+            return;
 
-    UIView *wrap = spkAccessoryWrapper(view);
-    wrap.hidden = YES;
-    if (wrap != view)
-        ((UIView *)view).hidden = YES;
+        UIView *wrap = spkAccessoryWrapper(view);
+        wrap.hidden = YES;
+        if (wrap != view)
+            ((UIView *)view).hidden = YES;
+    } @catch (__unused NSException *exception) {
+    }
 }
 
 static id (*orig_actionLogInit)(id, SEL, id, id, id, id, id, BOOL, BOOL, id);
 static id new_actionLogInit(id self, SEL _cmd, id message, id title, id attrs, id parts, id type, BOOL collapsible, BOOL hidden, id genAI) {
-    id result = orig_actionLogInit(self, _cmd, message, title, attrs, parts, type, collapsible, hidden, genAI);
+    id result = orig_actionLogInit ? orig_actionLogInit(self, _cmd, message, title, attrs, parts, type, collapsible, hidden, genAI) : self;
 
     @try {
         SEL sel = @selector(messageId);

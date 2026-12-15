@@ -267,7 +267,12 @@ static void SPKRemoveDirectVisualInputAlphaObserverIfNeeded(UIViewController *co
     UIView *observedInputView = objc_getAssociatedObject(controller, kSPKDirectVisualObservedInputViewAssocKey);
     BOOL hasObserver = [objc_getAssociatedObject(controller, kSPKDirectVisualHasInputObserverAssocKey) boolValue];
     if (observedInputView && hasObserver) {
-        [observedInputView removeObserver:controller forKeyPath:@"alpha" context:kSPKDirectVisualInputAlphaObserverContext];
+        // removeObserver for an unregistered observer throws
+        // NSRangeException; in dealloc that is an instant crash.
+        @try {
+            [observedInputView removeObserver:controller forKeyPath:@"alpha" context:kSPKDirectVisualInputAlphaObserverContext];
+        } @catch (__unused NSException *exception) {
+        }
     }
 
     objc_setAssociatedObject(controller, kSPKDirectVisualObservedInputViewAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -282,7 +287,10 @@ static void SPKEnsureDirectVisualInputAlphaObserver(UIViewController *controller
     UIView *observedInputView = objc_getAssociatedObject(controller, kSPKDirectVisualObservedInputViewAssocKey);
     BOOL hasObserver = [objc_getAssociatedObject(controller, kSPKDirectVisualHasInputObserverAssocKey) boolValue];
     if (observedInputView && observedInputView != inputView && hasObserver) {
-        [observedInputView removeObserver:controller forKeyPath:@"alpha" context:kSPKDirectVisualInputAlphaObserverContext];
+        @try {
+            [observedInputView removeObserver:controller forKeyPath:@"alpha" context:kSPKDirectVisualInputAlphaObserverContext];
+        } @catch (__unused NSException *exception) {
+        }
         objc_setAssociatedObject(controller, kSPKDirectVisualHasInputObserverAssocKey, @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         hasObserver = NO;
     }
@@ -292,11 +300,14 @@ static void SPKEnsureDirectVisualInputAlphaObserver(UIViewController *controller
     }
 
     if (inputView && !hasObserver) {
-        [inputView addObserver:controller
-                    forKeyPath:@"alpha"
-                       options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew
-                       context:kSPKDirectVisualInputAlphaObserverContext];
-        objc_setAssociatedObject(controller, kSPKDirectVisualHasInputObserverAssocKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        @try {
+            [inputView addObserver:controller
+                        forKeyPath:@"alpha"
+                           options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew
+                           context:kSPKDirectVisualInputAlphaObserverContext];
+            objc_setAssociatedObject(controller, kSPKDirectVisualHasInputObserverAssocKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } @catch (__unused NSException *exception) {
+        }
     }
 }
 
@@ -496,6 +507,8 @@ static void SPKInstallDirectSeenButton(UIViewController *controller) {
     if (![seenButton isKindOfClass:SPKChromeButton.class]) {
         [seenButton removeFromSuperview];
         seenButton = SPKStorySeenButtonWithTag(overlay, kSPKDirectSeenButtonTag);
+        if (![seenButton isKindOfClass:[UIButton class]])
+            return;
         seenButton.tag = kSPKDirectSeenButtonTag;
         seenButton.adjustsImageWhenHighlighted = YES;
         UIImage *seenImage = [SPKAssetUtils instagramIconNamed:kSPKSeenMessagesBarIconResource pointSize:24.0];
@@ -597,9 +610,12 @@ static void SPKInstallDirectSeenButton(UIViewController *controller) {
         UIViewController *strongController = weakController;
         if (!strongController)
             return;
-        UIView *strongInputView = SPKDirectInputViewFromController(strongController);
-        SPKInstallDirectSeenButton(strongController);
-        SPKUpdateDirectVisualButtonsAlpha(strongController, strongInputView ? strongInputView.alpha : 1.0);
+        @try {
+            UIView *strongInputView = SPKDirectInputViewFromController(strongController);
+            SPKInstallDirectSeenButton(strongController);
+            SPKUpdateDirectVisualButtonsAlpha(strongController, strongInputView ? strongInputView.alpha : 1.0);
+        } @catch (__unused NSException *exception) {
+        }
     });
 }
 
@@ -616,7 +632,10 @@ static void SPKInstallDirectSeenButton(UIViewController *controller) {
         } else if ([object isKindOfClass:[UIView class]]) {
             alpha = ((UIView *)object).alpha;
         }
-        SPKUpdateDirectVisualButtonsAlpha((UIViewController *)self, alpha);
+        @try {
+            SPKUpdateDirectVisualButtonsAlpha((UIViewController *)self, alpha);
+        } @catch (__unused NSException *exception) {
+        }
         return;
     }
 
@@ -624,7 +643,10 @@ static void SPKInstallDirectSeenButton(UIViewController *controller) {
 }
 
 - (void)dealloc {
-    SPKRemoveDirectVisualInputAlphaObserverIfNeeded((UIViewController *)self);
+    @try {
+        SPKRemoveDirectVisualInputAlphaObserverIfNeeded((UIViewController *)self);
+    } @catch (__unused NSException *exception) {
+    }
     %orig;
 }
 
