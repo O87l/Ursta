@@ -30,13 +30,9 @@
 // Settings root, organized RyukGram-style (clean-room layout): a header card,
 // then grouped sections — Instagram, Privacy & Control, Extras, Appearance,
 // App, About. Every row keeps its existing provider; only grouping, titles,
-// «جديد» badges and the two promoted rows (stories archive, follow requests)
+// The two promoted rows (stories archive, follow requests)
 // are new here.
 
-static SPKSetting *SPKUrstaRootBadge(SPKSetting *setting) {
-    setting.badgeText = SPKL(@"URSTA_ROOT_NEW_BADGE");
-    return setting;
-}
 
 static SPKSetting *SPKUrstaRootRetitle(SPKSetting *setting, NSString *title) {
     setting.title = title;
@@ -72,7 +68,7 @@ static SPKSetting *SPKUrstaRootRetitle(SPKSetting *setting, NSString *title) {
         return [NSString stringWithFormat:@"%lu", (unsigned long)[UrstaFollowRequestsStore entryCount]];
     };
 
-    SPKSetting *about = SPKUrstaRootBadge([SPKAboutSettingsProvider rootSetting]);
+    SPKSetting *about = [SPKAboutSettingsProvider rootSetting];
     about.subtitle = SPKL(@"URSTA_ROOT_ABOUT_SUBTITLE");
 
     return @[
@@ -85,46 +81,46 @@ static SPKSetting *SPKUrstaRootRetitle(SPKSetting *setting, NSString *title) {
             @"rows" : @[
                 [SPKGeneralSettingsProvider rootSetting],
                 [SPKFeedSettingsProvider rootSetting],
-                SPKUrstaRootBadge([SPKStoriesSettingsProvider rootSetting]),
-                SPKUrstaRootBadge([SPKReelsSettingsProvider rootSetting]),
-                SPKUrstaRootBadge([SPKMessagesSettingsProvider rootSetting]),
+                [SPKStoriesSettingsProvider rootSetting],
+                [SPKReelsSettingsProvider rootSetting],
+                [SPKMessagesSettingsProvider rootSetting],
                 [SPKInstantsSettingsProvider rootSetting],
-                SPKUrstaRootBadge([SPKProfileSettingsProvider rootSetting])
+                [SPKProfileSettingsProvider rootSetting]
             ]
         },
         @{
             @"header" : SPKL(@"URSTA_ROOT_PRIVACY_HEADER"),
             @"rows" : @[
                 [SPKUrstaSecurityPrivacySettingsProvider rootSetting],
-                SPKUrstaRootBadge([SPKUrstaConfirmActionsSettingsProvider rootSetting])
+                [SPKUrstaConfirmActionsSettingsProvider rootSetting]
             ]
         },
         @{
             @"header" : SPKL(@"URSTA_ROOT_EXTRAS_HEADER"),
             @"rows" : @[
                 [SPKProfileAnalyzerSettingsProvider rootSetting],
-                SPKUrstaRootBadge(storiesArchive),
-                SPKUrstaRootBadge(followRequests),
-                SPKUrstaRootBadge(SPKUrstaRootRetitle([SPKDownloadsSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_MEDIA_SAVING_TITLE"))),
-                SPKUrstaRootBadge([SPKGallerySettingsProvider rootSetting]),
+                storiesArchive,
+                followRequests,
+                SPKUrstaRootRetitle([SPKDownloadsSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_MEDIA_SAVING_TITLE")),
+                [SPKGallerySettingsProvider rootSetting],
                 [SPKUrstaFakeLocationSettingsProvider rootSetting],
-                SPKUrstaRootBadge([SPKUrstaFeatureLabSettingsProvider rootSetting]),
-                SPKUrstaRootBadge([SPKDeclutterSettingsProvider rootSetting])
+                [SPKUrstaFeatureLabSettingsProvider rootSetting],
+                [SPKDeclutterSettingsProvider rootSetting]
             ]
         },
         @{
             @"header" : SPKL(@"URSTA_ROOT_APPEARANCE_HEADER"),
             @"rows" : @[
-                SPKUrstaRootBadge([SPKInterfaceSettingsProvider rootSetting]),
-                SPKUrstaRootBadge([SPKUrstaThemeSettingsProvider rootSetting])
+                [SPKInterfaceSettingsProvider rootSetting],
+                [SPKUrstaThemeSettingsProvider rootSetting]
             ]
         },
         @{
             @"header" : SPKL(@"URSTA_ROOT_APP_HEADER"),
             @"rows" : @[
-                SPKUrstaRootBadge(SPKUrstaRootRetitle([SPKDataSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_BACKUP_TITLE"))),
-                SPKUrstaRootBadge(SPKUrstaRootRetitle([SPKToolsSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_ADVANCED_TITLE"))),
-                SPKUrstaRootBadge(SPKUrstaRootRetitle([SPKHookBisectSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_DEBUG_TITLE")))
+                SPKUrstaRootRetitle([SPKDataSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_BACKUP_TITLE")),
+                SPKUrstaRootRetitle([SPKToolsSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_ADVANCED_TITLE")),
+                SPKUrstaRootRetitle([SPKHookBisectSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_DEBUG_TITLE"))
             ]
         },
         @{

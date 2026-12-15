@@ -27,13 +27,18 @@ static NSString *UrstaDisplayBundleID(void) {
         ],
                         nil),
         SPKTopicSection(@"حسابات المطوّر", @[ // SPK_I18N_IGNORE: section title
+            // All account rows use the same 24pt glyph canvas
+            // (SPKSettingsSystemIcon normalizes into the settings icon
+            // square). Remote logo images rendered at 45pt next to 24pt
+            // glyphs -- oversized GitHub, filled Telegram circle, tiny
+            // TikTok note. One style, one size, no network dependency.
             [SPKSetting linkCellWithTitle:@"GitHub — O87l/Ursta" // SPK_I18N_IGNORE: account name
                                  subtitle:@"المصدر والتحديثات" // SPK_I18N_IGNORE: link subtitle
-                                 imageUrl:@"https://i.imgur.com/BBUNzeP.png"
+                                       icon:SPKSettingsSystemIcon(@"chevron.left.forwardslash.chevron.right", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                       url:@"https://github.com/O87l/Ursta"],
             [SPKSetting linkCellWithTitle:@"Telegram — ABD" // SPK_I18N_IGNORE: account name
                                  subtitle:@"@ipafilesfor" // SPK_I18N_IGNORE: account handle
-                                 imageUrl:@"https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Telegram_logo.svg/960px-Telegram_logo.svg.png"
+                                       icon:SPKSettingsSystemIcon(@"paperplane", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                       url:@"https://t.me/ipafilesfor"],
             [SPKSetting linkCellWithTitle:@"TikTok — عبدالباسط خضير" // SPK_I18N_IGNORE: account name
                                  subtitle:@"@087.n" // SPK_I18N_IGNORE: account handle
@@ -41,11 +46,11 @@ static NSString *UrstaDisplayBundleID(void) {
                                       url:@"https://www.tiktok.com/@087.n"],
             [SPKSetting linkCellWithTitle:@"Instagram — عبدالباسط خضير" // SPK_I18N_IGNORE: account name
                                  subtitle:@"@087.e" // SPK_I18N_IGNORE: account handle
-                                       icon:SPKSettingsIcon(@"app")
+                                       icon:SPKSettingsSystemIcon(@"camera", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                       url:@"https://instagram.com/087.e"],
             [SPKSetting linkCellWithTitle:@"الموقع الرسمي" // SPK_I18N_IGNORE: link title
                                  subtitle:@"o87l.github.io" // SPK_I18N_IGNORE: site address
-                                       icon:SPKSettingsIcon(@"app")
+                                       icon:SPKSettingsSystemIcon(@"globe", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                       url:@"https://o87l.github.io"]
         ],
                         nil),

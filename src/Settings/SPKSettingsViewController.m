@@ -277,43 +277,6 @@ static CGFloat SPKSettingsHeaderTextCenterOffsetFromBottom(void) {
     return kSPKSectionHeaderTextBottomInset + (font.lineHeight / 2.0);
 }
 
-/// Pill badge («جديد» / "New") + chevron accessory for root navigation rows.
-static UIView *SPKSettingsBadgeAccessoryView(NSString *badgeText, NSString *accessoryText) {
-    UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectZero];
-    stack.axis = UILayoutConstraintAxisHorizontal;
-    stack.alignment = UIStackViewAlignmentCenter;
-    stack.spacing = 8.0;
-    if (accessoryText.length > 0) {
-        UILabel *value = [UILabel new];
-        value.text = accessoryText;
-        value.font = [UIFont systemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightMedium];
-        value.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
-        [stack addArrangedSubview:value];
-    }
-    if (badgeText.length > 0) {
-        UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
-        config.title = badgeText;
-        config.baseBackgroundColor = [SPKUtils SPKColor_InstagramTertiaryBackground];
-        config.baseForegroundColor = [SPKUtils SPKColor_InstagramSecondaryText];
-        config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-        config.contentInsets = NSDirectionalEdgeInsetsMake(3, 9, 3, 9);
-        config.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *attrs) {
-            NSMutableDictionary *mutable = [attrs mutableCopy];
-            mutable[NSFontAttributeName] = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
-            return mutable;
-        };
-        UIButton *pill = [UIButton buttonWithConfiguration:config primaryAction:nil];
-        pill.userInteractionEnabled = NO;
-        [stack addArrangedSubview:pill];
-    }
-    UIImageView *chevron = [[UIImageView alloc] initWithImage:SPKSettingsBreadcrumbChevronImage()];
-    chevron.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
-    chevron.contentMode = UIViewContentModeScaleAspectFit;
-    [stack addArrangedSubview:chevron];
-    [stack sizeToFit];
-    return stack;
-}
-
 @implementation SPKSettingsViewController
 
 - (UIView *)selectionBackgroundView {
@@ -495,6 +458,13 @@ static UIView *SPKSettingsBadgeAccessoryView(NSString *badgeText, NSString *acce
 }
 
 - (void)setupSearchController {
+    // Search lives on the settings root only. Subpages (About etc.) had a
+    // «البحث عن حول» bar covering content for no benefit.
+    if (!self.searchesAllSettings) {
+        self.tableView.contentInset = UIEdgeInsetsMake(0, 0, 24, 0);
+        self.tableView.verticalScrollIndicatorInsets = UIEdgeInsetsMake(0, 0, 24, 0);
+        return;
+    }
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
@@ -519,9 +489,6 @@ static UIView *SPKSettingsBadgeAccessoryView(NSString *badgeText, NSString *acce
         ]];
         self.tableView.contentInset = UIEdgeInsetsMake(0, 0, 64, 0);
         self.tableView.verticalScrollIndicatorInsets = UIEdgeInsetsMake(0, 0, 64, 0);
-    } else {
-        self.navigationItem.searchController = self.searchController;
-        self.navigationItem.hidesSearchBarWhenScrolling = YES;
     }
 }
 
@@ -708,14 +675,7 @@ static UIView *SPKSettingsBadgeAccessoryView(NSString *badgeText, NSString *acce
         // Avatar rows read as flat list entries (like Profile Analyzer), not
         // settings nav rows — no disclosure chevron.
         BOOL hidesChevron = row.avatarPK.length > 0 || [row.userInfo[@"hidesDisclosure"] boolValue];
-        if (rowEnabled && !hidesChevron && row.badgeText.length > 0) {
-            cell.accessoryType = UITableViewCellAccessoryNone;
-            cell.accessoryView = SPKSettingsBadgeAccessoryView(row.badgeText, accessoryText);
-            cellContentConfig.secondaryText = row.subtitle.length ? row.subtitle : nil;
-            cellContentConfig.prefersSideBySideTextAndSecondaryText = NO;
-        } else {
-            cell.accessoryType = (rowEnabled && !hidesChevron) ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
-        }
+        cell.accessoryType = (rowEnabled && !hidesChevron) ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
         if (!rowEnabled) {
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
             cellContentConfig.textProperties.color = [SPKUtils SPKColor_InstagramSecondaryText];
@@ -774,14 +734,7 @@ static UIView *SPKSettingsBadgeAccessoryView(NSString *badgeText, NSString *acce
             cellContentConfig.secondaryTextProperties.font = [UIFont systemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize
                                                                                weight:UIFontWeightMedium];
         }
-        if (rowEnabled && row.badgeText.length > 0) {
-            cell.accessoryType = UITableViewCellAccessoryNone;
-            cell.accessoryView = SPKSettingsBadgeAccessoryView(row.badgeText, accessoryText);
-            cellContentConfig.secondaryText = row.subtitle.length ? row.subtitle : nil;
-            cellContentConfig.prefersSideBySideTextAndSecondaryText = NO;
-        } else {
-            cell.accessoryType = rowEnabled ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
-        }
+        cell.accessoryType = rowEnabled ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
         if (!rowEnabled) {
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
             cellContentConfig.textProperties.color = [SPKUtils SPKColor_InstagramSecondaryText];

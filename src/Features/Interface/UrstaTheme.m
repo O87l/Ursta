@@ -222,6 +222,8 @@ static NSString *const kUrstaThemeAppliedOverrideStyle = @"appliedOverrideStyle"
 static NSString *const kUrstaThemeOverrideScope = @"overrideScope";
 static NSString *const kUrstaThemePaintOriginal = @"paintOriginal";
 static NSString *const kUrstaThemePaintApplied = @"paintApplied";
+static NSString *const kUrstaThemePaintLayerOriginal = @"paintLayerOriginal";
+static NSString *const kUrstaThemePaintLayerApplied = @"paintLayerApplied";
 
 // Which option put a gradient on a view, so turning one option off removes
 // exactly its gradients and leaves the other's alone.
@@ -814,21 +816,48 @@ static void UrstaThemeRemoveCustomTabBarBackground(UIView *view) {
 
 // Cell transparency only (see walk): originals recorded, restored on off.
 // Opaque surface painting was removed -- it covered all content in 2.0.
+static BOOL UrstaThemeColorIsNeutralBackdrop(UIColor *color, UITraitCollection *traits);
 static void UrstaThemePaintView(UIView *view, UIColor *color){
     NSMutableDictionary *state=UrstaThemeStateForView(view,YES);
-    if([view.backgroundColor isEqual:color] && state[kUrstaThemePaintApplied]) return;
-    state[kUrstaThemePaintOriginal]=view.backgroundColor?:(id)[NSNull null];
-    state[kUrstaThemePaintApplied]=color; view.backgroundColor=color;
+    if(!([view.backgroundColor isEqual:color] && state[kUrstaThemePaintApplied])){
+        state[kUrstaThemePaintOriginal]=view.backgroundColor?:(id)[NSNull null];
+        state[kUrstaThemePaintApplied]=color; view.backgroundColor=color;
+    }
+    // Instagram/SwiftUI surfaces may paint via layer.backgroundColor
+    // instead of view.backgroundColor; a neutral layer backdrop would
+    // keep covering the theme after the view color is cleared.
+    if([color isEqual:[UIColor clearColor]] && view.layer.backgroundColor &&
+       !state[kUrstaThemePaintLayerApplied]){
+        UIColor *layerColor=[UIColor colorWithCGColor:view.layer.backgroundColor];
+        if(UrstaThemeColorIsNeutralBackdrop(layerColor, view.traitCollection)){
+            state[kUrstaThemePaintLayerOriginal]=layerColor;
+            state[kUrstaThemePaintLayerApplied]=@YES;
+            view.layer.backgroundColor=[UIColor clearColor].CGColor;
+        }
+    }
 }
 static void UrstaThemeRemovePaint(UIView *view){
     NSMutableDictionary *state=UrstaThemeStateForView(view,NO);
-    UIColor *applied=state[kUrstaThemePaintApplied]; if(!applied) return;
-    if([view.backgroundColor isEqual:applied]){
+    if(!state) return;
+    UIColor *applied=state[kUrstaThemePaintApplied];
+    if(applied && [view.backgroundColor isEqual:applied]){
         id o=state[kUrstaThemePaintOriginal];
         view.backgroundColor=[o isKindOfClass:[UIColor class]]?o:nil;
     }
+    if(state[kUrstaThemePaintLayerApplied]){
+        // Restore only over the clear layer color we applied; a repaint
+        // by Instagram meanwhile wins.
+        UIColor *current=view.layer.backgroundColor
+            ? [UIColor colorWithCGColor:view.layer.backgroundColor] : nil;
+        if(!current || [current isEqual:[UIColor clearColor]]){
+            UIColor *o=state[kUrstaThemePaintLayerOriginal];
+            view.layer.backgroundColor=[o isKindOfClass:[UIColor class]]?o.CGColor:NULL;
+        }
+    }
     [state removeObjectForKey:kUrstaThemePaintOriginal];
     [state removeObjectForKey:kUrstaThemePaintApplied];
+    [state removeObjectForKey:kUrstaThemePaintLayerOriginal];
+    [state removeObjectForKey:kUrstaThemePaintLayerApplied];
 }
 static BOOL UrstaThemeViewIsExcludedSurface(UIView *view);
 // MARK: - Backdrop transparency
@@ -849,8 +878,8 @@ static BOOL UrstaThemeColorIsNeutralBackdrop(UIColor *color, UITraitCollection *
     if (![resolved getRed:&r green:&g blue:&b alpha:&a]) return NO;
     if (a < 0.9) return NO;
     CGFloat hi = MAX(r, MAX(g, b)), lo = MIN(r, MIN(g, b));
-    if (hi - lo > 0.06) return NO; // saturated: a real color, keep it
-    return hi < 0.10 || lo > 0.90; // near-black or near-white
+    if (hi - lo > 0.08) return NO; // saturated: a real color, keep it
+    return hi < 0.12 || lo > 0.88; // near-black or near-white
 }
 
 static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
@@ -869,8 +898,8 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
     // surfaces, feed-cell background stacks, headers. Small cards,
     // badges and grid cells keep their background.
     CGFloat windowWidth = window.bounds.size.width;
-    if (windowWidth <= 0 || view.bounds.size.width < windowWidth * 0.85) return NO;
-    if (view.bounds.size.height < 40.0) return NO;
+    if (windowWidth <= 0 || view.bounds.size.width < windowWidth * 0.70) return NO;
+    if (view.bounds.size.height < 24.0) return NO;
     return YES;
 }
 
@@ -878,7 +907,12 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
 // white/black backdrop clearing would leave its text on the gradient).
 static BOOL UrstaThemeShouldClearBackdrop(UIView *view) {
     if (!UrstaThemeViewIsBackdropCandidate(view)) return NO;
-    if (!UrstaThemeColorIsNeutralBackdrop(view.backgroundColor, view.traitCollection)) return NO;
+    BOOL neutral = UrstaThemeColorIsNeutralBackdrop(view.backgroundColor, view.traitCollection);
+    if (!neutral && view.layer.backgroundColor) {
+        neutral = UrstaThemeColorIsNeutralBackdrop(
+            [UIColor colorWithCGColor:view.layer.backgroundColor], view.traitCollection);
+    }
+    if (!neutral) return NO;
     if (UrstaThemeViewIsExcludedSurface(view)) return NO;
     UIViewController *nearest = [SPKUtils nearestViewControllerForView:view];
     if (nearest.presentingViewController && !nearest.parentViewController &&
@@ -963,14 +997,45 @@ static BOOL UrstaThemeViewIsOwnSettings(UIView *view) {
 // sheets/pickers (share sheet, photo picker, ...) whose tables and
 // collections would otherwise turn purple with system-colored text on
 // top. Instagram's own controllers are IG-prefixed and unaffected.
+// Real system sheets/pickers by name. A blanket "UI" prefix also matched
+// UIHostingController (Instagram's SwiftUI profile/feed surfaces) and
+// UINavigationController/UITabBarController (the root itself), which is
+// why the theme only ever reached the tab bar: every screen root was
+// "excluded". Hosting and container controllers are Instagram surfaces
+// and must paint; only these system controllers stay untouched.
+static BOOL UrstaThemeClassIsSystemSheet(NSString *className) {
+    static NSSet<NSString *> *systemSheets;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        systemSheets = [NSSet setWithArray:@[
+            @"UIActivityViewController", @"UIAlertController",
+            @"UIImagePickerController", @"UIDocumentPickerViewController",
+            @"UIDocumentBrowserViewController", @"UIPrintInteractionController",
+            @"UICloudSharingController", @"UIColorPickerViewController",
+            @"UIFontPickerViewController", @"UIReferenceLibraryViewController",
+            @"MFMailComposeViewController", @"MFMessageComposeViewController",
+            @"PHPickerViewController", @"SFSafariViewController",
+            @"CNContactPickerViewController", @"EKEventEditViewController",
+            @"QLPreviewController",
+        ]];
+    });
+    return [systemSheets containsObject:className] ||
+           [className hasPrefix:@"_UI"] || [className hasPrefix:@"PH"];
+}
+
 static BOOL UrstaThemeViewIsExcludedSurface(UIView *view) {
     if (UrstaThemeViewIsOwnSettings(view)) {
         return YES;
     }
-    NSString *nearestClass = NSStringFromClass(
-        [[SPKUtils nearestViewControllerForView:view] class]);
-    return [nearestClass hasPrefix:@"UI"] || [nearestClass hasPrefix:@"_UI"] ||
-           [nearestClass hasPrefix:@"PH"];
+    // Walk the controller chain: a hosting controller embedded in a
+    // system sheet is still that sheet's surface.
+    for (UIViewController *vc = [SPKUtils nearestViewControllerForView:view];
+         vc; vc = vc.parentViewController) {
+        if (UrstaThemeClassIsSystemSheet(NSStringFromClass([vc class]))) {
+            return YES;
+        }
+    }
+    return NO;
 }
 
 // A table/collection nested inside a cell (carousel, grid row) is content,
@@ -1020,8 +1085,7 @@ static BOOL UrstaThemeBarIsOnExcludedSystemSurface(UIView *view) {
             continue;
         }
         NSString *className = NSStringFromClass([controller class]);
-        if ([className hasPrefix:@"UI"] || [className hasPrefix:@"_UI"] ||
-            [className hasPrefix:@"PH"]) {
+        if (UrstaThemeClassIsSystemSheet(className)) {
             return YES;
         }
         // First real (non-container) controller decides: Instagram's own
@@ -1059,9 +1123,40 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
         return;
     }
     UrstaThemeTintView(window, primary, secondary);
-    // Never paint the window itself: its layer sits above the root view's
-    // content in Instagram's hierarchy and would cover the whole UI.
-    UrstaThemeRemoveGradient(window);
+    // Guaranteed backdrop: the gradient/wallpaper container also lives in
+    // the window BEHIND the root view (index 0, zPosition -1000, pinned),
+    // so any surface cleared to transparent always has the theme behind
+    // it even if its own root/scroll gradient never installed. It is
+    // behind the root view, never above content; our settings present
+    // above the root and their own opaque background is SPK-excluded
+    // from clearing, so they stay readable. Removed when the background
+    // turns off (and by RevertAll via the window's recorded state).
+    if (gradientOn || chatOn) {
+        NSMutableDictionary *windowState = UrstaThemeStateForView(window, YES);
+        UrstaThemeGradientContainerView *backdrop =
+            windowState[kUrstaThemeGradientContainer];
+        if (!backdrop) {
+            backdrop = [[UrstaThemeGradientContainerView alloc]
+                initWithFrame:window.bounds];
+            windowState[kUrstaThemeGradientContainer] = backdrop;
+            windowState[kUrstaThemeGradientScope] =
+                @(UrstaThemeGradientScopeMain);
+        }
+        if (backdrop.superview != window) {
+            backdrop.translatesAutoresizingMaskIntoConstraints = NO;
+            [window insertSubview:backdrop atIndex:0];
+            [NSLayoutConstraint activateConstraints:@[
+                [backdrop.topAnchor constraintEqualToAnchor:window.topAnchor],
+                [backdrop.leadingAnchor constraintEqualToAnchor:window.leadingAnchor],
+                [backdrop.bottomAnchor constraintEqualToAnchor:window.bottomAnchor],
+                [backdrop.trailingAnchor constraintEqualToAnchor:window.trailingAnchor],
+            ]];
+        }
+        backdrop.layer.zPosition = -1000.0;
+        [backdrop refreshBackground];
+    } else {
+        UrstaThemeRemoveGradient(window);
+    }
     UIView *rootView = window.rootViewController.view;
     // On the purple bars/gradient a preset accent can be unreadable
     // (violet on purple), so bars and chat surfaces use white selected /
@@ -1375,6 +1470,15 @@ static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color)
         state[kUrstaThemePaintOriginal] = color;
         state[kUrstaThemePaintApplied] = [UIColor clearColor];
         UrstaThemeOriginalSetBackgroundColor(view, _cmd, [UIColor clearColor]);
+        if (view.layer.backgroundColor && !state[kUrstaThemePaintLayerApplied]) {
+            UIColor *layerColor =
+                [UIColor colorWithCGColor:view.layer.backgroundColor];
+            if (UrstaThemeColorIsNeutralBackdrop(layerColor, view.traitCollection)) {
+                state[kUrstaThemePaintLayerOriginal] = layerColor;
+                state[kUrstaThemePaintLayerApplied] = @YES;
+                view.layer.backgroundColor = [UIColor clearColor].CGColor;
+            }
+        }
         return;
     }
     UrstaThemeOriginalSetBackgroundColor(view, _cmd, color);
