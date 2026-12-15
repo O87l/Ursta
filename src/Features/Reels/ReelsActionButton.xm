@@ -544,6 +544,113 @@ static void SPKReelsApplyMenu(UIButton *button, UIView *ufi) {
     button.showsMenuAsPrimaryAction = YES;
 }
 
+// Fallback (2.7.7, «زر تخصيصات ما يشتغل داخل وجهة ريلز»): if the
+// primary-action UIMenu does not present on tap (menu interaction
+// swallowed by the reels cell's own gestures / presentation failing
+// silently), a tap gesture on the button presents the same grouped
+// items as an action sheet. The gesture does not cancel touches, so
+// the native menu still wins when it works; the sheet only appears
+// when no context menu is on screen shortly after the tap.
+static BOOL SPKReelsContextMenuOnScreen(void) {
+    UIViewController *presenter = topMostController();
+    for (UIViewController *vc = presenter; vc; vc = vc.presentedViewController) {
+        if ([NSStringFromClass([vc class]) containsString:@"ContextMenu"])
+            return YES;
+    }
+    return NO;
+}
+
+static void SPKReelsPresentFallbackSheet(UIButton *button, UIView *ufi) {
+    if (!ufi || SPKReelsContextMenuOnScreen())
+        return;
+    __weak UIView *weakUFI = ufi;
+    UIAlertController *sheet =
+        [UIAlertController alertControllerWithTitle:nil
+                                            message:nil
+                                     preferredStyle:UIAlertControllerStyleActionSheet];
+    void (^add)(NSString *, NSString *) = ^(NSString *titleKey, NSString *identifier) {
+        [sheet addAction:[UIAlertAction actionWithTitle:SPKL(titleKey)
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(__unused UIAlertAction *a) {
+                                                    UIView *strongUFI = weakUFI;
+                                                    if (strongUFI)
+                                                        SPKExecuteActionIdentifier(
+                                                            identifier,
+                                                            SPKReelsActionContext(strongUFI), NO);
+                                                }]];
+    };
+    add(@"URSTA_REELS_TOOLBAR_EXPAND", kSPKActionExpand);
+    add(@"URSTA_REELS_TOOLBAR_COVER", kSPKActionViewThumbnail);
+    add(@"URSTA_REELS_TOOLBAR_AUDIO", kSPKActionPlayAudio);
+    [sheet addAction:[UIAlertAction actionWithTitle:SPKL(@"URSTA_REELS_TOOLBAR_HIDE_SIMILAR")
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(__unused UIAlertAction *a) {
+                                                SPKNotify(@"ursta_reels_hide_similar",
+                                                          SPKL(@"URSTA_REELS_TOOLBAR_HIDE_SIMILAR_UNAVAILABLE"),
+                                                          nil, @"eye.slash",
+                                                          SPKNotificationToneInfo);
+                                            }]];
+    add(@"URSTA_REELS_TOOLBAR_SETTINGS", kSPKActionOpenTopicSettings);
+    add(@"URSTA_REELS_TOOLBAR_COPY_CAPTION", kSPKActionCopyCaption);
+    add(@"URSTA_REELS_TOOLBAR_COPY_MEDIA_LINK", kSPKActionCopyDownloadLink);
+    add(@"URSTA_REELS_TOOLBAR_COPY_MEDIA", kSPKActionCopyMedia);
+    add(@"URSTA_REELS_TOOLBAR_DOWNLOAD_SHARE", kSPKActionDownloadShare);
+    add(@"URSTA_REELS_TOOLBAR_DOWNLOAD_PHOTOS", kSPKActionDownloadGallery);
+    add(@"URSTA_REELS_TOOLBAR_DOWNLOAD_AUDIO", kSPKActionDownloadAudio);
+    [sheet addAction:[UIAlertAction actionWithTitle:SPKL(@"ALERT_ACTION_CANCEL")
+                                              style:UIAlertActionStyleCancel
+                                            handler:nil]];
+    sheet.popoverPresentationController.sourceView = button;
+    sheet.popoverPresentationController.sourceRect = button.bounds;
+    [topMostController() presentViewController:sheet animated:YES completion:nil];
+}
+
+@interface SPKReelsButtonTapFallback : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic, weak) UIButton *button;
+@property (nonatomic, weak) UIView *ufi;
+@end
+
+@implementation SPKReelsButtonTapFallback
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return YES;
+}
+- (void)handleTap:(UITapGestureRecognizer *)recognizer {
+    UIButton *button = self.button;
+    UIView *ufi = self.ufi;
+    if (!button || !ufi)
+        return;
+    // Give the primary-action menu first chance to present.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+                       if (button.window && ufi.window)
+                           SPKReelsPresentFallbackSheet(button, ufi);
+                   });
+}
+@end
+
+static const void *kSPKReelsTapFallbackKey = &kSPKReelsTapFallbackKey;
+
+static void SPKReelsEnsureTapFallback(UIButton *button, UIView *ufi) {
+    SPKReelsButtonTapFallback *fallback =
+        objc_getAssociatedObject(button, kSPKReelsTapFallbackKey);
+    if (!fallback) {
+        fallback = [SPKReelsButtonTapFallback new];
+        fallback.button = button;
+        UITapGestureRecognizer *tap =
+            [[UITapGestureRecognizer alloc] initWithTarget:fallback
+                                                    action:@selector(handleTap:)];
+        tap.cancelsTouchesInView = NO;
+        tap.delegate = fallback;
+        [button addGestureRecognizer:tap];
+        objc_setAssociatedObject(button, kSPKReelsTapFallbackKey, fallback,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // Always point at the CURRENT owning UFI (cell reuse hands the
+    // button to the next reel; a stale weak UFI made actions dead).
+    fallback.ufi = ufi;
+}
+
 // MARK: - Installer
 
 static UIButton *SPKReelsExistingActionButton(UIView *ufi) {
@@ -595,12 +702,31 @@ void SPKInstallReelsActionButton(UIView *ufi) {
     // cannot collapse or relocate the button; re-anchored to Like's
     // frame on every layout pass.
     UIView *host = ufi;
-    for (NSInteger depth = 0; depth < 6; depth++) {
-        if (CGRectContainsRect(host.bounds, frame))
+    for (NSInteger depth = 0; depth < 12; depth++) {
+        // Host must contain the frame AND every ancestor above it must
+        // contain the button centre, otherwise hit testing stops at
+        // that ancestor and the visible button is dead to taps (the
+        // 2.7.5 «ما يشتغل» defect: climbing stopped at the collection
+        // view / first containing ancestor without checking above it).
+        BOOL contained = CGRectContainsRect(host.bounds, frame);
+        if (contained) {
+            CGPoint centerInHost = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+            for (UIView *ancestor = host.superview; ancestor;
+                 ancestor = ancestor.superview) {
+                CGPoint centerInAncestor = [host convertPoint:centerInHost
+                                                       toView:ancestor];
+                if (!CGRectContainsPoint(ancestor.bounds, centerInAncestor)) {
+                    contained = NO;
+                    break;
+                }
+                if ([ancestor isKindOfClass:[UIWindow class]])
+                    break;
+            }
+        }
+        if (contained)
             break;
         UIView *parent = host.superview;
-        if (!parent || [parent isKindOfClass:[UICollectionView class]] ||
-            [parent isKindOfClass:[UIWindow class]])
+        if (!parent || [parent isKindOfClass:[UIWindow class]])
             break;
         frame = [host convertRect:frame toView:parent];
         host = parent;
@@ -623,7 +749,9 @@ void SPKInstallReelsActionButton(UIView *ufi) {
         button.frame = frame;
     button.hidden = NO;
     button.alpha = 1.0;
+    button.enabled = YES;
     button.userInteractionEnabled = YES;
+    SPKReelsEnsureTapFallback(button, ufi);
     button.layer.zPosition = 1000.0;
     if (host.subviews.lastObject != button)
         [host bringSubviewToFront:button];
@@ -631,10 +759,13 @@ void SPKInstallReelsActionButton(UIView *ufi) {
     // Menu rebuilt only when the reel (or PiP pref) changes; layout
     // passes during scroll stay a frame compare.
     id media = SPKReelsMediaProvider(ufi);
-    NSString *signature = [NSString stringWithFormat:@"%p:%ld:%d", media,
+    // UFI pointer included: on cell reuse the same media can return
+    // with a new UFI, and the menu handlers capture the UFI weakly --
+    // a signature without it kept a menu whose actions were dead.
+    NSString *signature = [NSString stringWithFormat:@"%p:%p:%ld:%d", ufi, media,
                                                      (long)SPKReelsCurrentIndexForContext(ufi),
                                                      SPKUrstaPiPEnabledForReelsMenu() ? 1 : 0];
-    if (!button.menu ||
+    if (!button.menu || !button.showsMenuAsPrimaryAction ||
         ![signature isEqualToString:objc_getAssociatedObject(button,
                                                              kSPKReelsActionButtonMenuSignatureKey)]) {
         SPKReelsApplyMenu(button, ufi);
