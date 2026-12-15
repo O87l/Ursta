@@ -563,6 +563,59 @@ static UIImage *SPKAssetLookupInstagramIcon(NSString *name, CGFloat pointSize, S
 
 @implementation SPKAssetUtils
 
++ (UIImage *)urstaMarkIcon {
+    static UIImage *cached = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        CGFloat side = 24.0;
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+        format.opaque = NO;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side) format:format];
+        UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            CGContextRef ctx = context.CGContext;
+            CGFloat cx = side / 2.0;
+            [[UIColor whiteColor] setStroke];
+            [[UIColor whiteColor] setFill];
+            // Board: rounded clipboard/tablet outline.
+            UIBezierPath *board = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(cx - 7.0, 4.5, 14.0, 17.0) cornerRadius:2.6];
+            board.lineWidth = 1.9;
+            [board stroke];
+            // Clip at top: filled tab straddling the board's top edge, with a
+            // punched hole so it reads as a clip, not a blob.
+            UIBezierPath *clip = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(cx - 3.4, 1.8, 6.8, 5.0) cornerRadius:1.8];
+            [clip fill];
+            CGContextSaveGState(ctx);
+            CGContextSetBlendMode(ctx, kCGBlendModeClear);
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(cx - 1.1, 3.2, 2.2, 2.2)] fill];
+            CGContextRestoreGState(ctx);
+            // Three cuneiform wedges: triangular head + tail stroke, staggered
+            // like pressed marks on a clay tablet.
+            NSArray<NSValue *> *wedges = @[
+                [NSValue valueWithCGPoint:CGPointMake(cx - 4.0, 11.2)],
+                [NSValue valueWithCGPoint:CGPointMake(cx - 4.0, 14.7)],
+                [NSValue valueWithCGPoint:CGPointMake(cx - 1.8, 18.2)],
+            ];
+            for (NSValue *value in wedges) {
+                CGPoint origin = value.CGPointValue;
+                UIBezierPath *head = [UIBezierPath bezierPath];
+                [head moveToPoint:CGPointMake(origin.x, origin.y - 1.35)];
+                [head addLineToPoint:CGPointMake(origin.x, origin.y + 1.35)];
+                [head addLineToPoint:CGPointMake(origin.x + 2.4, origin.y)];
+                [head closePath];
+                [head fill];
+                UIBezierPath *tail = [UIBezierPath bezierPath];
+                tail.lineWidth = 1.3;
+                tail.lineCapStyle = kCGLineCapRound;
+                [tail moveToPoint:CGPointMake(origin.x + 2.3, origin.y)];
+                [tail addLineToPoint:CGPointMake(origin.x + 5.6, origin.y)];
+                [tail stroke];
+            }
+        }];
+        cached = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    });
+    return cached;
+}
+
 + (UIImage *)instagramIconNamed:(NSString *)name {
     return [self instagramIconNamed:name
                           pointSize:0

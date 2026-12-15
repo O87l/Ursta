@@ -2447,6 +2447,7 @@
 "URSTA_STORIES_HIDE_COMMENTS_HELP" = "Hides the comments shown on top of stories. The story caption itself stays visible.";
 "URSTA_STORIES_HIDE_COMMENTS_TITLE" = "Hide Story Comments";
 "URSTA_THEME_BG_DIM_HELP" = "Darkens the background image so text stays readable.";
+"URSTA_THEME_BG_APPLY_TITLE" = "Apply Wallpaper";
 "URSTA_THEME_BG_DIM_TITLE" = "Background Dim";
 "URSTA_THEME_BG_IMAGE_HELP" = "Pick an image from your photo library to use behind the main screens. It shows immediately.";
 "URSTA_THEME_BG_IMAGE_SET" = "Image set";

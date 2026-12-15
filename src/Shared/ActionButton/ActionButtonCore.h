@@ -87,7 +87,7 @@ extern "C" {
 #endif
 UIButton *SPKActionButtonWithTag(UIView *container, NSInteger tag);
 void SPKApplyButtonStyle(UIButton *button, SPKActionButtonSource source);
-// Glass circle + white download arrow (ابو العبد: no sparkle/star glyph).
+// Glass circle + white cuneiform clipboard Ursta mark (ابو العبد: one mark everywhere).
 // Call after SPKConfigureActionButton/SPKApplyButtonStyle; idempotent.
 void SPKApplyGlassDownloadButtonStyle(UIButton *button);
 BOOL SPKIsDirectVisualViewerAncestor(UIView *view);

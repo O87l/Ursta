@@ -17,6 +17,12 @@ typedef NS_ENUM(NSInteger, SPKResolvedImageSource) {
 
 @interface SPKAssetUtils : NSObject
 
+// Ursta mark (ابو العبد, 2026-12-15): original drawn cuneiform tablet /
+// clipboard — rounded board outline, clip at top, three wedge marks inside.
+// One mark everywhere (settings identity, About, reels/feed action button);
+// no star/sparkle, no Malwiya. 24pt canvas, AlwaysTemplate (white, tintable).
++ (UIImage *)urstaMarkIcon;
+
 + (nullable UIImage *)instagramIconNamed:(NSString *)name;
 + (nullable UIImage *)instagramIconNamed:(NSString *)name pointSize:(CGFloat)pointSize;
 + (nullable UIImage *)instagramIconNamed:(NSString *)name pointSize:(CGFloat)pointSize renderingMode:(UIImageRenderingMode)renderingMode;

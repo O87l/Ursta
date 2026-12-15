@@ -2,14 +2,15 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A premium, reusable vector-drawn Sparkle logo view with built-in twinkling
-/// and breathing micro-animations. It automatically scales to fit its bounds.
+/// Ursta brand mark view: the drawn cuneiform clipboard (one mark
+/// everywhere, ابو العبد 2026-12-15) with a soft glow and breathing pulse.
+/// Scales to fit its bounds.
 @interface SPKBrandLogoView : UIView
 
 @property (nonatomic, strong, readonly) UIView *mainStarContainer;
 @property (nonatomic, strong, readonly) UIView *flankingStarsContainer;
 
-/// Starts the twinkling and breathing animations.
+/// Starts the breathing animation.
 - (void)startAnimating;
 
 /// Stops the animations.

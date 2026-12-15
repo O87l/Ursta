@@ -3691,24 +3691,18 @@ void SPKApplyButtonStyle(UIButton *button, SPKActionButtonSource source) {
     }
 }
 
-// ابو العبد (2026-12-15): no sparkle/star glyph anywhere — the
-// action/download button is a glass circle with a white download arrow.
-// Applied by the reels/feed installers after SPKConfigureActionButton +
+// ابو العبد (2026-12-15): one mark everywhere — the action/customization
+// button is a glass circle with the white cuneiform clipboard Ursta mark
+// (no sparkle/star, no download arrow, no Malwiya). Applied by the
+// reels/feed installers after SPKConfigureActionButton +
 // SPKApplyButtonStyle (both reset bubble/tint/icon), and re-applied on
 // their layout passes so a config-change reconfigure can't bring the old
 // glyph back. Idempotent and cheap: the blur effect view is created once
-// by SPKChromeButton and the arrow image is cached.
+// by SPKChromeButton and the mark image is cached in SPKAssetUtils.
 void SPKApplyGlassDownloadButtonStyle(UIButton *button) {
     if (!button)
         return;
-    static UIImage *arrowImage;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        UIImageSymbolConfiguration *config =
-            [UIImageSymbolConfiguration configurationWithPointSize:19.0 weight:UIImageSymbolWeightSemibold];
-        UIImage *icon = [UIImage systemImageNamed:@"arrow.down" withConfiguration:config];
-        arrowImage = [icon imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    });
+    UIImage *markImage = [SPKAssetUtils urstaMarkIcon];
 
     CGFloat diameter = MAX(CGRectGetWidth(button.bounds), CGRectGetHeight(button.bounds));
     button.layer.cornerRadius = diameter > 1.0 ? diameter / 2.0 : 22.0;
@@ -3723,12 +3717,12 @@ void SPKApplyGlassDownloadButtonStyle(UIButton *button) {
         if (!chromeButton.bubbleEffect)
             chromeButton.bubbleEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
         chromeButton.iconTint = [UIColor whiteColor];
-        if (chromeButton.iconView.image != arrowImage)
-            chromeButton.iconView.image = arrowImage;
+        if (chromeButton.iconView.image != markImage)
+            chromeButton.iconView.image = markImage;
         chromeButton.iconView.tintColor = [UIColor whiteColor];
         chromeButton.iconView.contentMode = UIViewContentModeCenter;
-    } else if ([button imageForState:UIControlStateNormal] != arrowImage) {
-        [button setImage:arrowImage forState:UIControlStateNormal];
+    } else if ([button imageForState:UIControlStateNormal] != markImage) {
+        [button setImage:markImage forState:UIControlStateNormal];
         button.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.28];
     }
 }

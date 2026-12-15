@@ -2447,6 +2447,7 @@
 "URSTA_STORIES_HIDE_COMMENTS_HELP" = "يخفي التعليقات الظاهرة فوق القصص. يبقى نص القصة نفسه ظاهراً.";
 "URSTA_STORIES_HIDE_COMMENTS_TITLE" = "إخفاء تعليقات القصص";
 "URSTA_THEME_BG_DIM_HELP" = "يعتّم صورة الخلفية حتى يبقى النص مقروءاً.";
+"URSTA_THEME_BG_APPLY_TITLE" = "تطبيق الخلفية";
 "URSTA_THEME_BG_DIM_TITLE" = "تعتيم الخلفية";
 "URSTA_THEME_BG_IMAGE_HELP" = "اختر صورة من الاستوديو لاستخدامها خلف الشاشات الرئيسية. تظهر فوراً.";
 "URSTA_THEME_BG_IMAGE_SET" = "تم تعيين صورة";

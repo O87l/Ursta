@@ -1732,54 +1732,213 @@ void SPKInstallUrstaThemeHooksIfEnabled(void) {
     });
 }
 
-// MARK: - Custom background image picker
+// MARK: - Custom background image picker + preview
+//
+// ابو العبد (2026-12-15): picking a wallpaper from the gallery must show a
+// preview first («خلي معاينة ويقدر يشوفها») — full-screen image as the app
+// background mock with a live dim slider; the file is written and the theme
+// enabled only on Apply. Cancel changes nothing.
+
+static UIViewController *UrstaThemeTopViewController(void) {
+    UIViewController *top = nil;
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]])
+            for (UIWindow *w in ((UIWindowScene *)scene).windows)
+                if (w.isKeyWindow) top = w.rootViewController;
+    }
+    while (top.presentedViewController) top = top.presentedViewController;
+    return top;
+}
+
+static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
+    CGFloat maxDim = 1600.0;
+    CGFloat scale = MIN(1.0, maxDim / MAX(image.size.width, image.size.height));
+    if (scale < 1.0) {
+        CGSize size = CGSizeMake(image.size.width * scale, image.size.height * scale);
+        image = [[[UIGraphicsImageRenderer alloc] initWithSize:size]
+            imageWithActions:^(UIGraphicsImageRendererContext *c) {
+                [image drawInRect:CGRectMake(0, 0, size.width, size.height)];
+            }];
+    }
+    NSData *data = UIImageJPEGRepresentation(image, 0.85);
+    BOOL written = data && [data writeToFile:UrstaThemeBackgroundImagePath() atomically:YES];
+    SPKLog(@"UrstaTheme", @"Wallpaper apply written=%d bytes=%lu dim=%.2f",
+           written, (unsigned long)data.length, dim);
+    if (!written) return;
+    // A picked wallpaper must show immediately: enable the theme and its
+    // background instead of hiding behind two switches.
+    SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
+    SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
+    SPKPreferenceSetObject(@(dim), kUrstaThemeBackgroundDimKey);
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
+}
+
+@interface UrstaWallpaperPreviewViewController : UIViewController
+@property (nonatomic, strong) UIImage *wallpaperImage;
+@end
+
+@implementation UrstaWallpaperPreviewViewController {
+    UIImageView *_imageView;
+    UIView *_dimView;
+    UISlider *_dimSlider;
+    UILabel *_titleLabel;
+    UILabel *_dimLabel;
+    UIButton *_applyButton;
+    UIButton *_cancelButton;
+    UIView *_mockTabBar;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor blackColor];
+
+    _imageView = [[UIImageView alloc] initWithImage:self.wallpaperImage];
+    _imageView.contentMode = UIViewContentModeScaleAspectFill;
+    _imageView.clipsToBounds = YES;
+    [self.view addSubview:_imageView];
+
+    _dimView = [[UIView alloc] init];
+    [self.view addSubview:_dimView];
+
+    // Mock app chrome so readability over the wallpaper can be judged:
+    // a title, two translucent content cards and a floating tab-bar pill.
+    _titleLabel = [[UILabel alloc] init];
+    _titleLabel.text = SPKL(@"URSTA_THEME_BG_PREVIEW_TITLE");
+    _titleLabel.font = [UIFont boldSystemFontOfSize:22.0];
+    _titleLabel.textColor = [UIColor whiteColor];
+    _titleLabel.shadowColor = [UIColor colorWithWhite:0 alpha:0.5];
+    _titleLabel.shadowOffset = CGSizeMake(0, 1);
+    [self.view addSubview:_titleLabel];
+
+    for (NSInteger i = 0; i < 2; i++) {
+        UIView *card = [[UIView alloc] init];
+        card.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
+        card.layer.cornerRadius = 16.0;
+        card.tag = 100 + i;
+        [self.view addSubview:card];
+    }
+
+    _mockTabBar = [[UIView alloc] init];
+    _mockTabBar.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    _mockTabBar.layer.cornerRadius = 28.0;
+    _mockTabBar.layer.borderWidth = 0.5;
+    _mockTabBar.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
+    [self.view addSubview:_mockTabBar];
+
+    _dimLabel = [[UILabel alloc] init];
+    _dimLabel.text = SPKL(@"URSTA_THEME_BG_DIM_TITLE");
+    _dimLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+    _dimLabel.textColor = [UIColor whiteColor];
+    _dimLabel.shadowColor = [UIColor colorWithWhite:0 alpha:0.5];
+    _dimLabel.shadowOffset = CGSizeMake(0, 1);
+    [self.view addSubview:_dimLabel];
+
+    CGFloat dim = [SPKUtils getDoublePref:kUrstaThemeBackgroundDimKey];
+    dim = dim > 1.0 ? dim / 100.0 : MAX(0.0, dim); // 0 means no dimming
+    _dimSlider = [[UISlider alloc] init];
+    _dimSlider.minimumValue = 0.0;
+    _dimSlider.maximumValue = 0.8;
+    _dimSlider.value = (float)MIN(dim, 0.8);
+    [_dimSlider addTarget:self action:@selector(dimSliderChanged) forControlEvents:UIControlEventValueChanged];
+    [self.view addSubview:_dimSlider];
+    [self dimSliderChanged];
+
+    _cancelButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_cancelButton setTitle:SPKL(@"ALERT_ACTION_CANCEL") forState:UIControlStateNormal];
+    _cancelButton.titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
+    [_cancelButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    _cancelButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    _cancelButton.layer.cornerRadius = 24.0;
+    [_cancelButton addTarget:self action:@selector(cancelTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_cancelButton];
+
+    _applyButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_applyButton setTitle:SPKL(@"URSTA_THEME_BG_APPLY_TITLE") forState:UIControlStateNormal];
+    _applyButton.titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
+    [_applyButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    _applyButton.backgroundColor = [UIColor systemBlueColor];
+    _applyButton.layer.cornerRadius = 24.0;
+    [_applyButton addTarget:self action:@selector(applyTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_applyButton];
+}
+
+- (void)dimSliderChanged {
+    _dimView.backgroundColor = [UIColor colorWithWhite:0 alpha:_dimSlider.value];
+}
+
+- (void)applyTapped {
+    UIImage *image = self.wallpaperImage;
+    CGFloat dim = _dimSlider.value;
+    [self dismissViewControllerAnimated:YES completion:^{
+        UrstaThemeApplyPickedWallpaper(image, dim);
+    }];
+}
+
+- (void)cancelTapped {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGRect bounds = self.view.bounds;
+    CGFloat margin = 20.0;
+    CGFloat width = bounds.size.width - margin * 2.0;
+    CGFloat safeTop = self.view.safeAreaInsets.top;
+    CGFloat safeBottom = self.view.safeAreaInsets.bottom;
+
+    _imageView.frame = bounds;
+    _dimView.frame = bounds;
+    _titleLabel.frame = CGRectMake(margin, safeTop + 16.0, width, 30.0);
+
+    CGFloat cardY = safeTop + 70.0;
+    for (NSInteger i = 0; i < 2; i++) {
+        UIView *card = [self.view viewWithTag:100 + i];
+        card.frame = CGRectMake(margin, cardY + i * 116.0, width, 100.0);
+    }
+
+    CGFloat buttonsY = bounds.size.height - safeBottom - 64.0;
+    CGFloat buttonWidth = (width - 12.0) / 2.0;
+    _cancelButton.frame = CGRectMake(margin, buttonsY, buttonWidth, 48.0);
+    _applyButton.frame = CGRectMake(margin + buttonWidth + 12.0, buttonsY, buttonWidth, 48.0);
+
+    _dimSlider.frame = CGRectMake(margin, buttonsY - 44.0, width, 32.0);
+    _dimLabel.frame = CGRectMake(margin, buttonsY - 72.0, width, 22.0);
+    _mockTabBar.frame = CGRectMake(margin + 30.0, buttonsY - 140.0, width - 60.0, 56.0);
+}
+
+@end
+
 @interface UrstaThemePickerDelegate : NSObject <PHPickerViewControllerDelegate>
 @end
 @implementation UrstaThemePickerDelegate
+- (void)presentPreviewForImage:(UIImage *)image {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *top = UrstaThemeTopViewController();
+        if (!top || !image) return;
+        UrstaWallpaperPreviewViewController *preview = [[UrstaWallpaperPreviewViewController alloc] init];
+        preview.wallpaperImage = image;
+        preview.modalPresentationStyle = UIModalPresentationFullScreen;
+        [top presentViewController:preview animated:YES completion:nil];
+    });
+}
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
-    [picker dismissViewControllerAnimated:YES completion:nil];
     PHPickerResult *result = results.firstObject;
+    [picker dismissViewControllerAnimated:YES completion:nil];
     if (!result) return;
     [result.itemProvider loadObjectOfClass:[UIImage class] completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
-        if (![object isKindOfClass:[UIImage class]]) {
-            SPKLog(@"UrstaTheme", @"Wallpaper loadObject failed: %@", error);
-            [result.itemProvider loadDataRepresentationForTypeIdentifier:@"public.image"
-                                                      completionHandler:^(NSData *data, NSError *dataError) {
-                UIImage *fallback = data ? [UIImage imageWithData:data] : nil;
-                SPKLog(@"UrstaTheme", @"Wallpaper fallback data=%lu image=%d err=%@",
-                       (unsigned long)data.length, fallback != nil, dataError);
-                if (!fallback) return;
-                NSData *jpeg = UIImageJPEGRepresentation(fallback, 0.85);
-                if (!jpeg || ![jpeg writeToFile:UrstaThemeBackgroundImagePath() atomically:YES]) return;
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
-                    SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
-                    [[NSUserDefaults standardUserDefaults] synchronize];
-                    [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
-                });
-            }];
+        if ([object isKindOfClass:[UIImage class]]) {
+            [self presentPreviewForImage:(UIImage *)object];
             return;
         }
-        UIImage *image = (UIImage *)object;
-        CGFloat maxDim = 1600.0;
-        CGFloat scale = MIN(1.0, maxDim / MAX(image.size.width, image.size.height));
-        if (scale < 1.0) {
-            CGSize size = CGSizeMake(image.size.width*scale, image.size.height*scale);
-            image = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *c){ [image drawInRect:CGRectMake(0,0,size.width,size.height)]; }];
-        }
-        NSData *data = UIImageJPEGRepresentation(image, 0.85);
-        BOOL written = data && [data writeToFile:UrstaThemeBackgroundImagePath() atomically:YES];
-        SPKLog(@"UrstaTheme", @"Wallpaper pick written=%d bytes=%lu path=%@",
-               written, (unsigned long)data.length, UrstaThemeBackgroundImagePath());
-        if (!written) return;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            // A picked wallpaper must show immediately: enable the theme
-            // and its background instead of hiding behind two switches.
-            SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
-            SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
-            [[NSUserDefaults standardUserDefaults] synchronize];
-            [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
-        });
+        SPKLog(@"UrstaTheme", @"Wallpaper loadObject failed: %@", error);
+        [result.itemProvider loadDataRepresentationForTypeIdentifier:@"public.image"
+                                                  completionHandler:^(NSData *data, NSError *dataError) {
+            UIImage *fallback = data ? [UIImage imageWithData:data] : nil;
+            SPKLog(@"UrstaTheme", @"Wallpaper fallback data=%lu image=%d err=%@",
+                   (unsigned long)data.length, fallback != nil, dataError);
+            if (fallback) [self presentPreviewForImage:fallback];
+        }];
     }];
 }
 @end
@@ -1791,14 +1950,7 @@ void UrstaThemePickBackgroundImage(void) {
     static UrstaThemePickerDelegate *delegate;
     delegate = [UrstaThemePickerDelegate new];
     picker.delegate = delegate;
-    UIViewController *top = nil;
-    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-        if ([scene isKindOfClass:[UIWindowScene class]])
-            for (UIWindow *w in ((UIWindowScene*)scene).windows)
-                if (w.isKeyWindow) top = w.rootViewController;
-    }
-    while (top.presentedViewController) top = top.presentedViewController;
-    [top presentViewController:picker animated:YES completion:nil];
+    [UrstaThemeTopViewController() presentViewController:picker animated:YES completion:nil];
 }
 UIImage *UrstaThemeBackgroundImageThumbnail(void) {
     UIImage *image = UrstaThemeBackgroundImage();

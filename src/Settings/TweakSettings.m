@@ -5,6 +5,7 @@
 #import "../Shared/Stories/UrstaStoriesArchiveStore.h"
 #import "../Shared/Stories/UrstaStoriesArchiveViewController.h"
 #import "../Tweak.h"
+#import "../AssetUtils.h"
 #import "SPKTopicSettingsSupport.h"
 #import "Topics/SPKAboutSettingsProvider.h"
 #import "Topics/SPKDataSettingsProvider.h"
@@ -45,7 +46,7 @@ static SPKSetting *SPKUrstaRootRetitle(SPKSetting *setting, NSString *title) {
     // Header card: Ursta identity + settings profiles.
     SPKSetting *identity = [SPKSetting navigationCellWithTitle:@"Ursta" // SPK_I18N_IGNORE: app name
                                                       subtitle:[NSString stringWithFormat:SPKL(@"URSTA_ROOT_IDENTITY_SUBTITLE_FORMAT"), SPKVersionString ?: @""]
-                                                          icon:SPKUrstaMalwiyaIcon()
+                                                          icon:[SPKAssetUtils urstaMarkIcon]
                                                    navSections:[SPKAboutSettingsProvider rootSetting].navSections];
     SPKSetting *profiles = SPKUrstaRootRetitle([SPKDataSettingsProvider rootSetting], SPKL(@"URSTA_ROOT_PROFILES_TITLE"));
     profiles.accessoryTextProvider = ^NSString * {

@@ -80,57 +80,6 @@ UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolW
     return [normalized imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
-UIImage *SPKUrstaMalwiyaIcon(void) {
-    static UIImage *cached = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        CGFloat side = SPKSettingsCellIconPointSize;
-        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
-        format.opaque = NO;
-        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side) format:format];
-        UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-            CGContextRef ctx = context.CGContext;
-            CGFloat cx = side / 2.0;
-            [[UIColor whiteColor] setFill];
-            // Spiral cone body: wide base tapering to the pavilion.
-            UIBezierPath *cone = [UIBezierPath bezierPath];
-            [cone moveToPoint:CGPointMake(cx - 7.5, 21.0)];
-            [cone addLineToPoint:CGPointMake(cx + 7.5, 21.0)];
-            [cone addLineToPoint:CGPointMake(cx + 2.2, 7.5)];
-            [cone addLineToPoint:CGPointMake(cx - 2.2, 7.5)];
-            [cone closePath];
-            [cone fill];
-            // Base platform.
-            [[UIBezierPath bezierPathWithRect:CGRectMake(cx - 8.5, 21.0, 17.0, 2.0)] fill];
-            // Top pavilion + cap.
-            [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(cx - 2.6, 3.4, 5.2, 4.4) cornerRadius:1.0] fill];
-            UIBezierPath *cap = [UIBezierPath bezierPath];
-            [cap moveToPoint:CGPointMake(cx - 3.6, 3.6)];
-            [cap addLineToPoint:CGPointMake(cx + 3.6, 3.6)];
-            [cap addLineToPoint:CGPointMake(cx, 0.8)];
-            [cap closePath];
-            [cap fill];
-            // Spiral ramp bands cut through the cone.
-            CGContextSaveGState(ctx);
-            CGContextSetBlendMode(ctx, kCGBlendModeClear);
-            [[UIColor whiteColor] setStroke];
-            for (NSInteger i = 0; i < 4; i++) {
-                CGFloat t = (CGFloat)i / 4.0;
-                CGFloat y = 18.6 - t * 9.2;
-                CGFloat halfWidth = 6.6 - t * 3.9;
-                UIBezierPath *band = [UIBezierPath bezierPath];
-                band.lineWidth = 1.1;
-                [band moveToPoint:CGPointMake(cx - halfWidth, y + 1.2)];
-                [band addLineToPoint:CGPointMake(cx + halfWidth, y - 1.2)];
-                [band stroke];
-            }
-            CGContextRestoreGState(ctx);
-        }];
-        cached = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    });
-    return cached;
-}
-
 SPKSetting *SPKSettingWithHelp(SPKSetting *setting, NSString *helpText) {
     setting.helpText = helpText;
     return setting;
