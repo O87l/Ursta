@@ -503,7 +503,7 @@ void SPKInstallReelsActionButton(UIView *verticalUFIView) {
 }
 - (void)didMoveToWindow {
     %orig;
-    if (self.window)
+    if (((UIView *)self).window)
         SPKInstallReelsActionButton((UIView *)self);
 }
 %end
