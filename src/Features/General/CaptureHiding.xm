@@ -177,7 +177,7 @@ static void SPKEnsureSecureCanvas(UIView *button) {
     // Fast path: 99.9% of views have tag 0 — exit without any ObjC messaging.
     if (!SPKCaptureTagMayMatch(self.tag))
         return;
-    if (self.window &&
+    if (((UIView *)self).window &&
         ![self isKindOfClass:SPKChromeButtonClass()] &&
         [SPKCaptureHiddenTags() containsObject:@(self.tag)]) {
         SPKEnsureSecureCanvas(self);

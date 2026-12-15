@@ -521,7 +521,7 @@ void SPKInstallReelsActionButton(UIView *verticalUFIView) {
 %hook UIView
 - (void)didMoveToWindow {
     %orig;
-    if (!self.window)
+    if (!((UIView *)self).window)
         return;
     static Class ufiClass;
     if (!ufiClass)

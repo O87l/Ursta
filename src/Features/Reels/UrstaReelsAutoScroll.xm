@@ -383,7 +383,7 @@ static void UrstaReelsVideoDidEnd(NSNotification *notification) {
 %hook IGUnifiedVideoCollectionView
 - (void)didMoveToWindow {
     %orig;
-    if (self.window) {
+    if (((UIView *)self).window) {
         UrstaReelsPagingView = (UICollectionView *)self;
         UrstaReelsEnsureAutoScrollTimer();
     }

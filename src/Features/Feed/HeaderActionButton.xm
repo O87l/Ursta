@@ -178,7 +178,7 @@ NSString *SPKHeaderButtonDefaultActionIconName(void) {
     }
     SPKLog(@"HeaderButton", @"[Sparkle] Primary tap → %@", destination.identifier);
     if (destination.present)
-        destination.present(self.window);
+        destination.present(((UIView *)self).window);
 }
 @end
 

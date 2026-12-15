@@ -195,7 +195,7 @@ static void SPKProfileUpdateGlass(SPKProfileHeaderActionButton *button, UIView *
 - (void)didMoveToWindow {
     SPK_PERF_SCOPE(@"ProfileActionButton.didMoveToWindow");
     [super didMoveToWindow];
-    if (self.window && !self.spkDidConfigure) {
+    if (((UIView *)self).window && !self.spkDidConfigure) {
         self.spkDidConfigure = YES;
         dispatch_async(dispatch_get_main_queue(), ^{
             SPKConfigureProfileActionButton(self);
@@ -209,7 +209,7 @@ static void SPKProfileUpdateGlass(SPKProfileHeaderActionButton *button, UIView *
 - (void)setSourceObject:(id)sourceObject {
     _sourceObject = sourceObject;
     _spkDidConfigure = NO;
-    if (self.window) {
+    if (((UIView *)self).window) {
         dispatch_async(dispatch_get_main_queue(), ^{
             SPKConfigureProfileActionButton(self);
         });

@@ -336,7 +336,7 @@ extern "C" void SPKUrstaEnsureReelsRepostRail(UIView *ufi) {
 }
 - (void)didMoveToWindow {
     %orig;
-    if (self.window)
+    if (((UIView *)self).window)
         SPKUrstaEnsureReelsRepostRail((UIView *)self);
 }
 %end
