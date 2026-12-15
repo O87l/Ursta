@@ -57,7 +57,7 @@ static NSString *UrstaDisplayBundleID(void) {
         SPKTopicSection(SPKL(@"ABOUT_INFORMATION_HEADER"), @[
             [SPKSetting staticCellWithTitle:@"Ursta" // SPK_I18N_IGNORE: app name
                                    subtitle:SPKVersionString
-                                       icon:SPKSettingsSystemIcon(@"u.circle.fill", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)],
+                                       icon:SPKUrstaMalwiyaIcon()],
             [SPKSetting staticCellWithTitle:SPKL(@"ABOUT_INFORMATION_INSTAGRAM_TITLE")
                                    subtitle:[SPKUtils IGVersionString]
                                        icon:SPKSettingsIcon(@"app")],

@@ -15,6 +15,9 @@ NSDictionary *SPKTopicSectionWithInfoSheet(NSDictionary *section, BOOL usesInfoS
 FOUNDATION_EXPORT CGFloat const SPKSettingsCellIconPointSize;
 UIImage *SPKSettingsIcon(NSString *name);
 UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolWeight weight);
+/// Ursta mark: original drawn Malwiya (Great Mosque of Samarra spiral
+/// minaret) silhouette, template-tintable, sized to the settings icon square.
+UIImage *SPKUrstaMalwiyaIcon(void);
 SPKSetting *SPKSettingApplyIconTint(SPKSetting *setting, UIColor *_Nullable tintColor);
 /// Attaches `helpText` to a row built inline inside a section's row array.
 SPKSetting *SPKSettingWithHelp(SPKSetting *setting, NSString *helpText);
