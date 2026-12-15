@@ -85,10 +85,10 @@ static void SPKApplyReelsMetricHiding(id ufi) {
 - (void)setCountString:(id)string showButton:(BOOL)showButton {
     if ([self.superview isKindOfClass:%c(IGUFIInteractionCountsView)]) {
         IGUFIInteractionCountsView *countsView = (IGUFIInteractionCountsView *)self.superview;
-        UIView *likesView = [countsView valueForKey:@"_likesView"];
-        UIView *commentsView = [countsView valueForKey:@"_commentsView"];
-        UIView *repostView = [countsView valueForKey:@"_repostView"];
-        UIView *sendView = [countsView valueForKey:@"_sendView"];
+        UIView *likesView = [SPKUtils getIvarForObj:countsView name:"_likesView"];
+        UIView *commentsView = [SPKUtils getIvarForObj:countsView name:"_commentsView"];
+        UIView *repostView = [SPKUtils getIvarForObj:countsView name:"_repostView"];
+        UIView *sendView = [SPKUtils getIvarForObj:countsView name:"_sendView"];
 
         if (self == likesView && [SPKUtils getBoolPref:@"feed_hide_like_count"]) {
             return %orig(@"", showButton);

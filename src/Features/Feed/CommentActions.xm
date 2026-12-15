@@ -276,9 +276,16 @@ static id SPKCommentContextMenu(id self, SEL _cmd, id collectionView, id indexPa
     if (!offersCopyText && !offersGIFActions && !offersPhotoActions && gifTitleElements.count == 0)
         return configuration;
 
-    UIContextMenuActionProvider originalProvider = [configuration valueForKey:@"actionProvider"];
-    id<NSCopying> identifier = [configuration valueForKey:@"identifier"];
-    UIContextMenuContentPreviewProvider previewProvider = [configuration valueForKey:@"previewProvider"];
+    UIContextMenuActionProvider originalProvider = nil;
+    id<NSCopying> identifier = nil;
+    UIContextMenuContentPreviewProvider previewProvider = nil;
+    @try {
+        originalProvider = [configuration valueForKey:@"actionProvider"];
+        identifier = [configuration valueForKey:@"identifier"];
+        previewProvider = [configuration valueForKey:@"previewProvider"];
+    } @catch (__unused NSException *exception) {
+        return configuration;
+    }
     UIContextMenuActionProvider actionProvider = ^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
         UIMenu *baseMenu = originalProvider ? originalProvider(suggestedActions) : [UIMenu menuWithChildren:suggestedActions];
         NSMutableArray<UIMenuElement *> *extraActions = [NSMutableArray array];

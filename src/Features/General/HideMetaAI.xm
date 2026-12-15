@@ -18,6 +18,18 @@ static inline BOOL SPKHideMetaAICreation(void) {
     return [SPKUtils getBoolPref:@"general_hide_meta_ai_creation"];
 }
 
+// KVC on IG private config objects throws NSUnknownKeyException when a key
+// is renamed/removed in a new IG build -- that crash fires exactly when the
+// surface (e.g. comments) opens. Never let it escape.
+static void SPKSafeSetValue(id obj, id value, NSString *key) {
+    if (!obj || !key) return;
+    @try { [obj setValue:value forKey:key]; } @catch (__unused NSException *e) {}
+}
+static id SPKSafeValue(id obj, NSString *key) {
+    if (!obj || !key) return nil;
+    @try { return [obj valueForKey:key]; } @catch (__unused NSException *e) { return nil; }
+}
+
 static inline BOOL SPKHideMetaAIGlobal(void) {
     return [SPKUtils getBoolPref:@"general_hide_meta_ai_global"];
 }
@@ -396,7 +408,7 @@ return [config copy];
          presentingViewController:(id)vc
        childCommentThreadDelegate:(id)threadDelegate {
     if (SPKHideMetaAIComments()) {
-        [threadConfig setValue:@(YES) forKey:@"disableMetaAICarousel"];
+        SPKSafeSetValue(threadConfig, @(YES), @"disableMetaAICarousel");
     }
     return %orig(session, threadConfig, supportConfig, context, text, loggingDelegate, vc, threadDelegate);
 }
@@ -405,25 +417,23 @@ return [config copy];
 // Suggested AI searches in comment section (workaround if setting comment thread config fails)
 %hook IGCommentThreadAICarousel
 - (id)initWithLauncherSet:(id)arg1 hasSearchPrefix:(BOOL)arg2 {
-    if (SPKHideMetaAIComments()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: suggested ai searches comment carousel");
-
-        return nil;
+    id result = %orig;
+    // Returning nil from init can crash callers that insert the result
+    // into a collection; hide instead.
+    if (SPKHideMetaAIComments() && [result isKindOfClass:[UIView class]]) {
+        ((UIView *)result).hidden = YES;
     }
-
-    return %orig;
+    return result;
 }
 %end
 
 %hook _TtC34IGCommentThreadAICarouselPillSwift30IGCommentThreadAICarouselSwift
 - (id)initWithLauncherSet:(id)arg1 hasSearchPrefix:(BOOL)arg2 {
-    if (SPKHideMetaAIComments()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: suggested ai searches comment carousel");
-
-        return nil;
+    id result = %orig;
+    if (SPKHideMetaAIComments() && [result isKindOfClass:[UIView class]]) {
+        ((UIView *)result).hidden = YES;
     }
-
-    return %orig;
+    return result;
 }
 %end
 

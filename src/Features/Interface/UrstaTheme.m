@@ -1501,6 +1501,9 @@ typedef void (*UrstaThemeSetBgIMP)(id, SEL, UIColor *);
 static UrstaThemeSetBgIMP UrstaThemeOriginalSetBackgroundColor;
 static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color) {
     // Hot path: cheap gates first, original always called.
+    // Exception guard: this swizzle runs inside IG's own layout (e.g.
+    // opening the comments sheet); a theme failure must never crash IG.
+    @try {
     if (!UrstaThemePaintingInternal && UrstaThemeCachedPaintOn && color &&
         ![color isEqual:[UIColor clearColor]] &&
         UrstaThemeViewIsBackdropCandidate(view) &&
@@ -1510,6 +1513,7 @@ static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color)
         // instead, recording IG's color as the restore original.
         NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
         UIColor *paint = UrstaThemePaintColorForView(view);
+        if (!paint) { UrstaThemeOriginalSetBackgroundColor(view, _cmd, color); return; }
         state[kUrstaThemePaintOriginal] = color;
         state[kUrstaThemePaintApplied] = paint;
         UrstaThemeOriginalSetBackgroundColor(view, _cmd, paint);
@@ -1525,6 +1529,8 @@ static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color)
             }
         }
         return;
+    }
+    } @catch (__unused NSException *exception) {
     }
     UrstaThemeOriginalSetBackgroundColor(view, _cmd, color);
 }

@@ -389,11 +389,13 @@ static NSArray *spkSundialFilterAndLimit(NSArray *list, id dataSource) {
 // Demangled name: IGCommentThreadCommerceCarouselPill.IGCommentThreadCommerceCarousel
 %hook _TtC35IGCommentThreadCommerceCarouselPill31IGCommentThreadCommerceCarousel
 - (id)initWithFrame:(CGRect)frame pillText:(id)text pillStyle:(NSInteger)style {
-    if ([SPKUtils getBoolPref:@"general_comments_hide_shopping"]) {
-        return nil;
+    id result = %orig(frame, text, style);
+    // nil from init can crash collection insertion in the comments sheet.
+    if ([SPKUtils getBoolPref:@"general_comments_hide_shopping"] &&
+        [result isKindOfClass:[UIView class]]) {
+        ((UIView *)result).hidden = YES;
     }
-
-    return %orig(frame, text, style);
+    return result;
 }
 %end
 
