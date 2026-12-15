@@ -93,7 +93,7 @@ static NSDictionary<NSString *, SPKAssetDescriptor *> *SPKAssetOverrides(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         overrides = @{
-            @"action" : @{@"candidates" : @[ @"ig_icon_stars_pano_outline_24", @"ig_icon_stars_outline_24", @"ig_icon_flash_outline_24", @"ig_icon_flash_outline_20" ]},
+            @"action" : @{@"candidates" : @[ @"ig_icon_download_outline_24", @"ig_icon_download_filled_24" ]},
             @"activity" : @{@"candidates" : @[ @"ig_icon_channels_broadcast_outline_24"]},
             @"activity_filled" : @{@"candidates" : @[ @"ig_icon_channels_broadcast_filled_24"]},
             @"ads" : @{@"candidates" : @[ @"ig_icon_ads_prism_outline_24", @"ig_icon_ads_outline_24", @"ig_icon_ad_outline_24" ]},
@@ -259,7 +259,7 @@ static NSDictionary<NSString *, SPKAssetDescriptor *> *SPKAssetOverrides(void) {
             @"slider" : @{@"candidates" : @[ @"ig_icon_sliders_pano_outline_24", @"ig_icon_sliders_outline_24" ]},
             @"sort" : @{@"candidates" : @[ @"ig_icon_sort_pano_outline_24" ]},
             @"subtract" : @{@"candidates" : @[ @"ig_icon_subtract_outline_24" ]},
-            @"sparkle_gallery" : @{@"candidates" : @[ @"ig_icon_effect_page_prism_outline_24", @"ig_icon_effect_page_outline_24" ]},
+            @"sparkle_gallery" : @{@"candidates" : @[ @"ig_icon_gallery_pano_outline_24", @"ig_icon_gallery_outline_24" ]},
             @"sticker" : @{@"candidates" : @[ @"ig_icon_sticker_prism_outline_24", @"ig_icon_sticker_pano_outline_24" ]},
             @"sticker_filled" : @{@"candidates" : @[ @"ig_icon_sticker_prism_filled_24", @"ig_icon_sticker_pano_filled_24" ]},
             @"story" : @{@"candidates" : @[ @"ig_icon_story_pano_outline_24", @"ig_icon_story_outline_24" ]},

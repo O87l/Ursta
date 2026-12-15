@@ -2551,3 +2551,23 @@
 "URSTA_WATCHLIST_REMOVE_ACTION" = "إزالة";
 "URSTA_WATCHLIST_SCOPE_NOTE" = "يُفحص عند فتح إنستغرام وعند فتح هذه الشاشة — وليس في الخلفية. أول فحص للحساب يسجّل وضعه الحالي فقط؛ ويُبلَّغ عن المنشورات والقصص الأحدث بعد ذلك.";
 "URSTA_WATCHLIST_TITLE" = "قائمة المراقبة";
+
+"URSTA_THEME_PRESET_LAVENDER" = "لافندر";
+
+"URSTA_THEME_PRESET_INDIGO" = "نيلي";
+
+"URSTA_THEME_PRESET_NAVY" = "كحلي";
+
+"URSTA_THEME_PRESET_SKY" = "سماوي";
+
+"URSTA_THEME_PRESET_MINT" = "نعناعي";
+
+"URSTA_THEME_PRESET_FOREST" = "غابة";
+
+"URSTA_THEME_PRESET_LIME" = "ليموني";
+
+"URSTA_THEME_PRESET_OLIVE" = "زيتوني";
+
+"URSTA_THEME_PRESET_CORAL" = "مرجاني";
+
+"URSTA_THEME_PRESET_MAGENTA" = "ماجنتا";

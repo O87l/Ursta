@@ -2551,3 +2551,23 @@
 "URSTA_WATCHLIST_REMOVE_ACTION" = "Remove";
 "URSTA_WATCHLIST_SCOPE_NOTE" = "Checked when Instagram opens and when you open this screen — not in the background. The first check of an account only records where it stands; newer posts and stories are reported after that.";
 "URSTA_WATCHLIST_TITLE" = "Watchlist";
+
+"URSTA_THEME_PRESET_LAVENDER" = "Lavender";
+
+"URSTA_THEME_PRESET_INDIGO" = "Indigo";
+
+"URSTA_THEME_PRESET_NAVY" = "Navy";
+
+"URSTA_THEME_PRESET_SKY" = "Sky";
+
+"URSTA_THEME_PRESET_MINT" = "Mint";
+
+"URSTA_THEME_PRESET_FOREST" = "Forest";
+
+"URSTA_THEME_PRESET_LIME" = "Lime";
+
+"URSTA_THEME_PRESET_OLIVE" = "Olive";
+
+"URSTA_THEME_PRESET_CORAL" = "Coral";
+
+"URSTA_THEME_PRESET_MAGENTA" = "Magenta";

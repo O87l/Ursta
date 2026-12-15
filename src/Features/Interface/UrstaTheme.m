@@ -44,16 +44,26 @@ typedef struct {
 } UrstaThemePreset;
 
 static const UrstaThemePreset kUrstaThemePresets[] = {
-    {"purple", "URSTA_THEME_PRESET_PURPLE", 0.486, 0.227, 0.929, 0.753, 0.518, 0.988, 0.102, 0.02, 0.2, 0.18, 0.039, 0.353, 0.29, 0.078, 0.51},
-    {"violet", "URSTA_THEME_PRESET_VIOLET", 0.486, 0.227, 0.929, 0.925, 0.282, 0.6, 0.086, 0.039, 0.18, 0.165, 0.078, 0.329, 0.298, 0.114, 0.584},
-    {"ocean", "URSTA_THEME_PRESET_OCEAN", 0.0, 0.584, 0.965, 0.0, 0.776, 1.0, 0.008, 0.094, 0.18, 0.024, 0.227, 0.388, 0.039, 0.353, 0.541},
-    {"teal", "URSTA_THEME_PRESET_TEAL", 0.051, 0.58, 0.533, 0.176, 0.831, 0.749, 0.008, 0.125, 0.114, 0.024, 0.259, 0.235, 0.039, 0.42, 0.369},
-    {"emerald", "URSTA_THEME_PRESET_EMERALD", 0.02, 0.588, 0.412, 0.204, 0.827, 0.6, 0.008, 0.122, 0.078, 0.024, 0.251, 0.165, 0.039, 0.42, 0.271},
-    {"crimson", "URSTA_THEME_PRESET_CRIMSON", 0.882, 0.114, 0.282, 0.984, 0.443, 0.522, 0.169, 0.02, 0.063, 0.341, 0.039, 0.125, 0.541, 0.071, 0.188},
-    {"amber", "URSTA_THEME_PRESET_AMBER", 0.851, 0.467, 0.024, 0.984, 0.749, 0.141, 0.169, 0.09, 0.008, 0.341, 0.188, 0.024, 0.541, 0.302, 0.039},
-    {"sunset", "URSTA_THEME_PRESET_SUNSET", 0.882, 0.188, 0.424, 0.969, 0.467, 0.216, 0.169, 0.039, 0.102, 0.341, 0.078, 0.212, 0.541, 0.165, 0.071},
-    {"pink", "URSTA_THEME_PRESET_PINK", 0.925, 0.282, 0.6, 0.976, 0.659, 0.831, 0.18, 0.039, 0.118, 0.361, 0.078, 0.251, 0.541, 0.165, 0.388},
-    {"gold", "URSTA_THEME_PRESET_GOLD", 0.831, 0.686, 0.216, 0.961, 0.843, 0.431, 0.039, 0.039, 0.039, 0.11, 0.102, 0.071, 0.227, 0.196, 0.071},
+    {"purple", "URSTA_THEME_PRESET_PURPLE", 0.518, 0.230, 0.920, 0.917, 0.441, 0.980, 0.131, 0.039, 0.260, 0.230, 0.079, 0.440, 0.449, 0.141, 0.640},
+    {"violet", "URSTA_THEME_PRESET_VIOLET", 0.748, 0.230, 0.920, 0.980, 0.441, 0.863, 0.205, 0.039, 0.260, 0.350, 0.079, 0.440, 0.615, 0.141, 0.640},
+    {"lavender", "URSTA_THEME_PRESET_LAVENDER", 0.403, 0.230, 0.920, 0.827, 0.441, 0.980, 0.094, 0.039, 0.260, 0.169, 0.079, 0.440, 0.365, 0.141, 0.640},
+    {"indigo", "URSTA_THEME_PRESET_INDIGO", 0.230, 0.230, 0.920, 0.693, 0.441, 0.980, 0.039, 0.039, 0.260, 0.079, 0.079, 0.440, 0.241, 0.141, 0.640},
+    {"navy", "URSTA_THEME_PRESET_NAVY", 0.230, 0.437, 0.920, 0.531, 0.441, 0.980, 0.030, 0.081, 0.200, 0.061, 0.145, 0.340, 0.114, 0.155, 0.520},
+    {"ocean", "URSTA_THEME_PRESET_OCEAN", 0.230, 0.633, 0.920, 0.441, 0.504, 0.980, 0.039, 0.168, 0.260, 0.079, 0.290, 0.440, 0.141, 0.332, 0.640},
+    {"sky", "URSTA_THEME_PRESET_SKY", 0.230, 0.782, 0.920, 0.441, 0.621, 0.980, 0.039, 0.216, 0.260, 0.079, 0.368, 0.440, 0.141, 0.440, 0.640},
+    {"teal", "URSTA_THEME_PRESET_TEAL", 0.230, 0.920, 0.897, 0.441, 0.746, 0.980, 0.039, 0.260, 0.253, 0.079, 0.440, 0.428, 0.141, 0.557, 0.640},
+    {"mint", "URSTA_THEME_PRESET_MINT", 0.230, 0.920, 0.690, 0.441, 0.908, 0.980, 0.039, 0.260, 0.186, 0.079, 0.440, 0.320, 0.141, 0.640, 0.573},
+    {"emerald", "URSTA_THEME_PRESET_EMERALD", 0.230, 0.920, 0.518, 0.441, 0.980, 0.917, 0.039, 0.260, 0.131, 0.079, 0.440, 0.230, 0.141, 0.640, 0.449},
+    {"forest", "URSTA_THEME_PRESET_FOREST", 0.230, 0.920, 0.322, 0.441, 0.980, 0.764, 0.030, 0.200, 0.053, 0.061, 0.340, 0.098, 0.114, 0.520, 0.250},
+    {"lime", "URSTA_THEME_PRESET_LIME", 0.552, 0.920, 0.230, 0.441, 0.980, 0.441, 0.142, 0.260, 0.039, 0.248, 0.440, 0.079, 0.274, 0.640, 0.141},
+    {"olive", "URSTA_THEME_PRESET_OLIVE", 0.828, 0.920, 0.230, 0.657, 0.980, 0.441, 0.231, 0.260, 0.039, 0.392, 0.440, 0.079, 0.474, 0.640, 0.141},
+    {"gold", "URSTA_THEME_PRESET_GOLD", 0.920, 0.759, 0.230, 0.854, 0.980, 0.441, 0.200, 0.160, 0.030, 0.340, 0.275, 0.061, 0.520, 0.506, 0.114},
+    {"amber", "URSTA_THEME_PRESET_AMBER", 0.920, 0.621, 0.230, 0.962, 0.980, 0.441, 0.260, 0.164, 0.039, 0.440, 0.284, 0.079, 0.640, 0.524, 0.141},
+    {"sunset", "URSTA_THEME_PRESET_SUNSET", 0.920, 0.460, 0.230, 0.980, 0.872, 0.441, 0.260, 0.113, 0.039, 0.440, 0.199, 0.079, 0.640, 0.407, 0.141},
+    {"coral", "URSTA_THEME_PRESET_CORAL", 0.920, 0.322, 0.230, 0.980, 0.764, 0.441, 0.260, 0.068, 0.039, 0.440, 0.127, 0.079, 0.640, 0.307, 0.141},
+    {"crimson", "URSTA_THEME_PRESET_CRIMSON", 0.920, 0.230, 0.403, 0.980, 0.558, 0.441, 0.260, 0.039, 0.094, 0.440, 0.079, 0.169, 0.640, 0.141, 0.166},
+    {"pink", "URSTA_THEME_PRESET_PINK", 0.920, 0.230, 0.632, 0.980, 0.441, 0.504, 0.260, 0.039, 0.168, 0.440, 0.079, 0.290, 0.640, 0.141, 0.332},
+    {"magenta", "URSTA_THEME_PRESET_MAGENTA", 0.920, 0.230, 0.863, 0.980, 0.441, 0.684, 0.260, 0.039, 0.242, 0.440, 0.079, 0.410, 0.640, 0.141, 0.499},
     {"custom", "URSTA_THEME_PRESET_CUSTOM", 0.486, 0.227, 0.929, 0.753, 0.518, 0.988, 0.102, 0.02, 0.2, 0.18, 0.039, 0.353, 0.29, 0.078, 0.51},
 };
 static const NSUInteger kUrstaThemePresetCount = sizeof(kUrstaThemePresets) / sizeof(kUrstaThemePresets[0]);
@@ -474,7 +484,19 @@ static NSArray<UIColor *> *UrstaThemeGradientColorsForView(UIView *view) {
 // never reached Instagram's opaque surfaces on device (feed stayed pure
 // black, only the tab bar themed), so large neutral backdrops are painted
 // this color outright; the gradient/wallpaper container remains behind.
+static BOOL UrstaThemeWallpaperActive(void) {
+    // Cached: PaintColor runs on the setBackgroundColor: hot path.
+    static BOOL cached; static NSTimeInterval checked;
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - checked > 2.0) { checked = now; cached = UrstaThemeHasBackgroundImage(); }
+    return cached;
+}
 static UIColor *UrstaThemePaintColorForView(UIView *view) {
+    // Wallpaper set: surfaces go transparent so the image container
+    // behind them shows. Solid direct-paint covered the wallpaper
+    // entirely (picked from gallery, never visible). Gradient-only
+    // mode keeps direct paint, which is what finally themed IG.
+    if (UrstaThemeWallpaperActive()) return [UIColor clearColor];
     NSArray<UIColor *> *colors = UrstaThemeGradientColorsForView(view);
     return colors.count > 1 ? colors[1] : colors.firstObject;
 }
@@ -549,7 +571,7 @@ static UIImage *UrstaThemeBackgroundImage(void) {
     self.imageView.hidden = !image;
     self.gradientLayer.hidden = image != nil;
     CGFloat dim = [SPKUtils getDoublePref:kUrstaThemeBackgroundDimKey];
-    dim = dim > 1.0 ? dim/100.0 : (dim <= 0 ? 0.45 : dim);
+    dim = dim > 1.0 ? dim/100.0 : MAX(0.0, dim); // 0 means no dimming
     self.dimView.backgroundColor = [UIColor colorWithWhite:0 alpha:image ? dim : 0];
 }
 - (void)layoutSubviews {
@@ -913,18 +935,30 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
     if ([view isKindOfClass:[UrstaThemeGradientContainerView class]]) return NO;
     if ([view isKindOfClass:[UIControl class]] ||
         [view isKindOfClass:[UIImageView class]] ||
-        [view isKindOfClass:[UILabel class]] ||
         [view isKindOfClass:[UINavigationBar class]] ||
         [view isKindOfClass:[UITabBar class]] ||
         [view isKindOfClass:[UIToolbar class]]) return NO;
     NSString *className = NSStringFromClass([view class]);
     if ([className hasPrefix:@"SPK"]) return NO;
-    // Full-width surfaces only: screen roots, hosting views, scroll
-    // surfaces, feed-cell background stacks, headers. Small cards,
-    // badges and grid cells keep their background.
     CGFloat windowWidth = window.bounds.size.width;
-    if (windowWidth <= 0 || view.bounds.size.width < windowWidth * 0.70) return NO;
-    if (view.bounds.size.height < 24.0) return NO;
+    if (windowWidth <= 0) return NO;
+    // Labels/text views: IG paints black bands behind «Liked by»,
+    // «1 week ago», «Messages»/«Requests» headers. Only their neutral
+    // background is painted (ShouldPaintBackdrop checks neutrality);
+    // text color is never touched. Narrow gate: header labels are
+    // far under full width, and clear-background labels never qualify.
+    if ([view isKindOfClass:[UILabel class]] ||
+        [view isKindOfClass:[UITextView class]]) {
+        return view.bounds.size.width >= windowWidth * 0.15 &&
+               view.bounds.size.height >= 14.0;
+    }
+    // Full-width surfaces: screen roots, hosting views, scroll
+    // surfaces, feed-cell background stacks. Header-like strips are
+    // wide but short, so height gate drops when near full width.
+    if (view.bounds.size.width < windowWidth * 0.70) return NO;
+    if (view.bounds.size.height < 24.0 &&
+        !(view.bounds.size.width >= windowWidth * 0.90 &&
+          view.bounds.size.height >= 14.0)) return NO;
     return YES;
 }
 
@@ -1561,7 +1595,8 @@ static void UrstaThemeApplyAppearanceAndKeyboard(void) {
         if (![scene isKindOfClass:[UIWindowScene class]])
             continue;
         for (UIWindow *window in ((UIWindowScene *)scene).windows)
-            window.overrideUserInterfaceStyle = style;
+            if (window.windowLevel == UIWindowLevelNormal)
+                window.overrideUserInterfaceStyle = style;
     }
     NSString *keyboard = [SPKUtils getStringPref:@"ursta_theme_keyboard"];
     UIKeyboardAppearance kb = UIKeyboardAppearanceDefault;

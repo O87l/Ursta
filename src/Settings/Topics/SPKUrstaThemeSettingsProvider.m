@@ -244,6 +244,8 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     UIButton *saveCard = [self presetCardTitle:SPKL(@"URSTA_THEME_SAVE_CURRENT") info:selected identifier:@"__save"];
     [cards addArrangedSubview:saveCard];
     for (NSDictionary *info in UrstaThemePresetInfos()) {
+        if ([info[@"identifier"] isEqualToString:@"custom"])
+            continue; // custom is the + circle / designer rows, not a duplicate card
         [cards addArrangedSubview:[self presetCardTitle:info[@"title"] info:info identifier:info[@"identifier"]]];
     }
     [_stack addArrangedSubview:[self headerLabel:SPKL(@"URSTA_THEME_PRESETS_CARDS")]];
