@@ -1196,11 +1196,27 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
     if (windowWidth <= 0) return NO;
     CGFloat width = view.bounds.size.width;
     CGFloat height = view.bounds.size.height;
-    if (width < windowWidth * 0.08 || height < 8.0) return NO;
+    // Thin full-width neutral strips are the black separator between
+    // feed posts (ابو العبد 2026-12-15 screenshot): height gate must not
+    // exclude them. Narrow thin views stay excluded (hairlines/dividers
+    // inside content keep their color).
+    BOOL thinFullWidthStrip = width >= windowWidth * 0.85 && height >= 2.0;
+    if (width < windowWidth * 0.08 || (height < 8.0 && !thinFullWidthStrip))
+        return NO;
+    // Feed top header (Instagram wordmark bar) is a full-width visual
+    // effect view pinned near the top; it stayed pure black while the
+    // feed below divided. Treat it like a profile card: effect dropped
+    // while painted, original restored on theme-off.
+    BOOL topHeaderEffect = NO;
+    if ([view isKindOfClass:[UIVisualEffectView class]] &&
+        width >= windowWidth * 0.85 && height >= 36.0 && height <= 140.0) {
+        CGFloat topY = [view convertPoint:CGPointZero toView:window].y;
+        topHeaderEffect = topY <= 140.0;
+    }
     if ([view isKindOfClass:[UrstaThemeGradientContainerView class]] ||
         [view isKindOfClass:[UIImageView class]] ||
         ([view isKindOfClass:[UIVisualEffectView class]] &&
-         !UrstaThemeViewIsProfileCardOrButton(view)) ||
+         !UrstaThemeViewIsProfileCardOrButton(view) && !topHeaderEffect) ||
         [view isKindOfClass:[UINavigationBar class]] ||
         [view isKindOfClass:[UITabBar class]] ||
         [view isKindOfClass:[UIToolbar class]]) return NO;
@@ -1360,6 +1376,15 @@ static BOOL UrstaThemeShouldPaintBackdrop(UIView *view) {
                        view.traitCollection));
     }
     BOOL alreadyPainted = UrstaThemeStateForView(view, NO)[kUrstaThemePaintApplied] != nil;
+    // Top feed header effect view: its backgroundColor is clear (the
+    // material does the painting), so neutrality never passes and the
+    // bar stayed black. Full-width + near-top is enough evidence.
+    if (!neutral && [view isKindOfClass:[UIVisualEffectView class]] &&
+        view.window && view.bounds.size.width >= view.window.bounds.size.width * 0.85 &&
+        view.bounds.size.height >= 36.0 && view.bounds.size.height <= 140.0 &&
+        [view convertPoint:CGPointZero toView:view.window].y <= 140.0) {
+        neutral = YES;
+    }
     if (!neutral && !alreadyPainted) return NO;
     if (!UrstaThemeViewIsBackdropCandidate(view)) return NO;
     if (UrstaThemeViewIsExcludedSurface(view)) return NO;

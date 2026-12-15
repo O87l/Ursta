@@ -1,3 +1,4 @@
+#import <AVFoundation/AVFoundation.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 
@@ -85,51 +86,133 @@ static UICollectionViewCell *SPKReelsCurrentCellFromPagingView(UICollectionView 
     return bestCell;
 }
 
-/// Read the media ivar (_mediaPassthrough) from a known cell type.
-/// Falls back to scanning all object-typed ivars for IGMedia.
+/// Read the media from a reel cell. IG 458 binary check (2026-12-15):
+/// `_mediaPassthrough` does NOT exist there -- the ivar is `_media` /
+/// `sundialMedia` (type IGMedia), and it may live on a superclass, which
+/// class_copyIvarList on the cell class alone never sees. That is why
+/// every menu action toasted «الوسائط غير موجودة»: media resolved nil.
+/// Paths, in order: known ivar names up the class hierarchy, any
+/// IGMedia-typed ivar up the hierarchy, media selectors, a shallow
+/// view-model graph walk, and finally the playing AVPlayerLayer's asset
+/// URL (the action engine accepts a bare NSURL as media).
+static id SPKReelsIvarValue(id object, Ivar ivar) {
+    const char *type = ivar_getTypeEncoding(ivar);
+    if (!type || type[0] != '@')
+        return nil;
+    @try {
+        return object_getIvar(object, ivar);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static BOOL SPKReelsIsMediaObject(id value) {
+    if (!value)
+        return NO;
+    Class mediaClass = NSClassFromString(@"IGMedia");
+    if (mediaClass && [value isKindOfClass:mediaClass])
+        return YES;
+    // IGMedia subclasses / fragment models: class name carries Media and
+    // the object answers a media-ish selector.
+    NSString *name = NSStringFromClass([value class]);
+    return [name containsString:@"Media"] &&
+           ([value respondsToSelector:NSSelectorFromString(@"video")] ||
+            [value respondsToSelector:NSSelectorFromString(@"photo")] ||
+            [value respondsToSelector:NSSelectorFromString(@"pk")]);
+}
+
+static id SPKReelsMediaFromObjectGraph(id root, NSInteger depth) {
+    if (!root || depth < 0)
+        return nil;
+    if (SPKReelsIsMediaObject(root))
+        return root;
+    for (NSString *name in @[ @"media", @"sundialMedia", @"feedItem",
+                              @"viewModel", @"model", @"item" ]) {
+        id value = SPKObjectForSelector(root, name) ?: SPKKVCObject(root, name);
+        if (SPKReelsIsMediaObject(value))
+            return value;
+        if (value && depth > 0 && ![value isKindOfClass:[UIView class]]) {
+            id nested = SPKReelsMediaFromObjectGraph(value, depth - 1);
+            if (nested)
+                return nested;
+        }
+    }
+    return nil;
+}
+
+static NSURL *SPKReelsPlayerURLFromLayer(CALayer *layer, NSInteger depth) {
+    if (!layer || depth < 0)
+        return nil;
+    if ([layer isKindOfClass:[AVPlayerLayer class]]) {
+        AVPlayerItem *item = ((AVPlayerLayer *)layer).player.currentItem;
+        AVAsset *asset = item.asset;
+        if ([asset isKindOfClass:[AVURLAsset class]])
+            return ((AVURLAsset *)asset).URL;
+    }
+    for (CALayer *sub in layer.sublayers) {
+        NSURL *url = SPKReelsPlayerURLFromLayer(sub, depth - 1);
+        if (url)
+            return url;
+    }
+    return nil;
+}
+
 static id SPKReelsMediaFromCell(UICollectionViewCell *cell) {
     if (!cell)
         return nil;
 
-    // Fast path: read _mediaPassthrough directly (present on both VideoCell and CarouselCell)
-    Ivar mediaPTIvar = class_getInstanceVariable([cell class], "_mediaPassthrough");
-    if (mediaPTIvar) {
-        const char *type = ivar_getTypeEncoding(mediaPTIvar);
-        if (type && type[0] == '@') {
-            @try {
-                id media = object_getIvar(cell, mediaPTIvar);
-                if (media) {
-                    return media;
-                }
-            } @catch (__unused NSException *exception) {
-            }
+    // Known ivar names, walking the class hierarchy (superclass ivars
+    // included -- the old own-class-only scan missed them).
+    NSArray<NSString *> *names = @[ @"_media", @"_sundialMedia", @"media",
+                                    @"sundialMedia", @"_mediaPassthrough",
+                                    @"_feedItem", @"_viewModel", @"_model" ];
+    for (Class cls = [cell class]; cls && cls != [UICollectionViewCell class];
+         cls = class_getSuperclass(cls)) {
+        for (NSString *name in names) {
+            Ivar ivar = class_getInstanceVariable(cls, name.UTF8String);
+            if (!ivar)
+                continue;
+            id value = SPKReelsIvarValue(cell, ivar);
+            if (SPKReelsIsMediaObject(value))
+                return value;
+            id nested = SPKReelsMediaFromObjectGraph(value, 2);
+            if (nested)
+                return nested;
         }
     }
 
-    // Fallback: scan ivars for IGMedia
-    Class mediaClass = NSClassFromString(@"IGMedia");
-    if (!mediaClass)
-        return nil;
-
-    unsigned int count = 0;
-    Ivar *ivars = class_copyIvarList([cell class], &count);
-    id found = nil;
-    for (unsigned int i = 0; i < count; i++) {
-        const char *type = ivar_getTypeEncoding(ivars[i]);
-        if (!type || type[0] != '@')
-            continue;
-        @try {
-            id value = object_getIvar(cell, ivars[i]);
-            if (value && [value isKindOfClass:mediaClass]) {
+    // Any IGMedia-typed ivar anywhere in the hierarchy.
+    for (Class cls = [cell class]; cls && cls != [UICollectionViewCell class];
+         cls = class_getSuperclass(cls)) {
+        unsigned int count = 0;
+        Ivar *ivars = class_copyIvarList(cls, &count);
+        id found = nil;
+        for (unsigned int i = 0; i < count && !found; i++) {
+            const char *type = ivar_getTypeEncoding(ivars[i]);
+            if (!type || !strstr(type, "IGMedia"))
+                continue;
+            id value = SPKReelsIvarValue(cell, ivars[i]);
+            if (SPKReelsIsMediaObject(value))
                 found = value;
-                break;
-            }
-        } @catch (__unused NSException *exception) {
         }
+        if (ivars)
+            free(ivars);
+        if (found)
+            return found;
     }
-    if (ivars)
-        free(ivars);
-    return found;
+
+    // Selectors on the cell itself, then its content view subtree roots.
+    id media = SPKReelsMediaFromObjectGraph(cell, 2);
+    if (media)
+        return media;
+    for (UIView *sub in cell.contentView.subviews) {
+        media = SPKReelsMediaFromObjectGraph(sub, 1);
+        if (media)
+            return media;
+    }
+
+    // Last resort: the playing video's own URL.
+    return SPKReelsPlayerURLFromLayer(cell.layer, 6);
 }
 
 // MARK: - Carousel helpers
@@ -199,15 +282,21 @@ static UICollectionViewCell *SPKReelsOwnEnclosingCell(UIView *view) {
     Class videoCellClass = NSClassFromString(@"IGSundialViewerVideoCell");
     Class photoCellClass = NSClassFromString(@"IGSundialViewerPhotoCell");
     UIView *current = view;
+    UICollectionViewCell *genericCell = nil;
     for (NSInteger depth = 0; current && depth < 25; depth++) {
         if ((carouselClass && [current isKindOfClass:carouselClass]) ||
             (videoCellClass && [current isKindOfClass:videoCellClass]) ||
             (photoCellClass && [current isKindOfClass:photoCellClass])) {
             return (UICollectionViewCell *)current;
         }
+        // IG 458 may wrap the rail in a generic/hosting cell whose class
+        // is none of the three known names; remember the nearest cell of
+        // any kind so media resolution still has a cell to read.
+        if (!genericCell && [current isKindOfClass:[UICollectionViewCell class]])
+            genericCell = (UICollectionViewCell *)current;
         current = current.superview;
     }
-    return nil;
+    return genericCell;
 }
 
 /// Primary resolution: the UFI's OWN enclosing cell (per-button correct, timing-independent).
