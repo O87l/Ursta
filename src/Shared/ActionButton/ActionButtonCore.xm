@@ -191,10 +191,16 @@ static UITargetedPreview *SPKReelsActionButtonMenuPreview(UIButton *button) {
         bounds = CGRectMake(0.0, 0.0, side, side);
     }
 
+    SPKChromeButton *chromeButton = (SPKChromeButton *)button;
     UIView *previewView = [[UIView alloc] initWithFrame:bounds];
     previewView.userInteractionEnabled = NO;
     previewView.backgroundColor = UIColor.clearColor;
     previewView.clipsToBounds = NO;
+    UIImageView *iconPreview = [[UIImageView alloc] initWithImage:chromeButton.iconView.image];
+    iconPreview.frame = bounds;
+    iconPreview.contentMode = chromeButton.iconView.contentMode;
+    iconPreview.tintColor = chromeButton.iconView.tintColor;
+    [previewView addSubview:iconPreview];
 
     UIPreviewParameters *parameters = [[UIPreviewParameters alloc] init];
     parameters.backgroundColor = UIColor.clearColor;
@@ -3753,6 +3759,13 @@ BOOL SPKIsDirectVisualViewerAncestor(UIView *view) {
 SPKActionButtonContext *SPKActionButtonContextFromButton(UIButton *button) {
     id context = objc_getAssociatedObject(button, kSPKActionButtonContextAssocKey);
     return [context isKindOfClass:[SPKActionButtonContext class]] ? context : nil;
+}
+
+void SPKSetActionButtonContext(UIButton *button, SPKActionButtonContext *context) {
+    if (!button)
+        return;
+    objc_setAssociatedObject(button, kSPKActionButtonContextAssocKey, context,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 // Builds the "Bulk" section (Download All / Copy All / Select Media) for a

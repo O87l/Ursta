@@ -95,6 +95,7 @@ void SPKApplyGlassButtonStyleWithIcon(UIButton *button, UIImage *icon);
 BOOL SPKIsDirectVisualViewerAncestor(UIView *view);
 void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context);
 SPKActionButtonContext *SPKActionButtonContextFromButton(UIButton *button);
+void SPKSetActionButtonContext(UIButton *button, SPKActionButtonContext *context);
 NSString *SPKActionButtonTitleForIdentifier(NSString *identifier);
 UIImage *SPKActionButtonMenuIconForIdentifier(NSString *identifier, CGFloat size);
 // Glyph name shown on the action button when its default tap action is "Open

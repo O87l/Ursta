@@ -33,6 +33,13 @@ static const void *kSPKReelsCapturedMediaKey = &kSPKReelsCapturedMediaKey;
 static CGFloat const kSPKReelsActionButtonSize = 44.0;
 static CGFloat const kSPKReelsActionButtonGapAboveLike = 16.0;
 
+@interface SPKReelsWeakViewReference : NSObject
+@property (nonatomic, weak) UIView *view;
+@end
+
+@implementation SPKReelsWeakViewReference
+@end
+
 // Defined in HideRepostButton.xm: keeps the native repost icon visible or
 // injects our own when IG never created it (count-without-icon defect).
 extern "C" void SPKUrstaEnsureReelsRepostRail(UIView *ufi);
@@ -341,24 +348,24 @@ static void SPKReelsClearCapturedMedia(id object) {
 /// Primary resolution: the UFI's OWN enclosing cell (per-button correct, timing-independent).
 /// Fallback: globally-centered cell via the paging collection view, then the delegate chain.
 static id SPKReelsMediaProvider(UIView *sourceView) {
-    // --- CAPTURED at configure time (cell/UFI hooks below) ---
+    // Prefer the live cell that owns this rail. A UFI can be reused before
+    // its next configure callback, so its captured association is only a
+    // fallback when the rail is detached from its original cell.
+    UICollectionViewCell *capturedCell = SPKReelsOwnEnclosingCell(sourceView);
+    if (capturedCell) {
+        id media = SPKReelsMediaFromCell(capturedCell);
+        if (media) {
+            objc_setAssociatedObject(capturedCell, kSPKReelsCapturedMediaKey, media,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            return media; // carousel parent returned as-is; currentIndexResolver picks the child
+        }
+        id captured = objc_getAssociatedObject(capturedCell, kSPKReelsCapturedMediaKey);
+        if (captured)
+            return captured;
+    }
     id captured = objc_getAssociatedObject(sourceView, kSPKReelsCapturedMediaKey);
     if (captured)
         return captured;
-    UICollectionViewCell *capturedCell = SPKReelsOwnEnclosingCell(sourceView);
-    captured = capturedCell
-        ? objc_getAssociatedObject(capturedCell, kSPKReelsCapturedMediaKey) : nil;
-    if (captured)
-        return captured;
-
-    // --- PRIMARY: resolve THIS UFI's own enclosing cell ---
-    UICollectionViewCell *ownCell = SPKReelsOwnEnclosingCell(sourceView);
-    if (ownCell) {
-        id media = SPKReelsMediaFromCell(ownCell);
-        if (media) {
-            return media; // carousel parent returned as-is; currentIndexResolver picks the child
-        }
-    }
 
     // --- FALLBACK: globally-centered cell via IGUnifiedVideoCollectionView ---
     UICollectionView *pagingView = SPKReelsFindPagingCollectionView(sourceView);
@@ -721,6 +728,10 @@ static BOOL SPKReelsContextMenuOnScreen(void) {
 static void SPKReelsPresentFallbackSheet(UIButton *button, UIView *ufi) {
     if (!ufi || SPKReelsContextMenuOnScreen())
         return;
+    UIViewController *presenter = topMostController();
+    if (!presenter || presenter.presentedViewController ||
+        presenter.isBeingPresented || !presenter.view.window)
+        return;
     __weak UIView *weakUFI = ufi;
     UIAlertController *sheet =
         [UIAlertController alertControllerWithTitle:nil
@@ -760,12 +771,13 @@ static void SPKReelsPresentFallbackSheet(UIButton *button, UIView *ufi) {
                                             handler:nil]];
     sheet.popoverPresentationController.sourceView = button;
     sheet.popoverPresentationController.sourceRect = button.bounds;
-    [topMostController() presentViewController:sheet animated:YES completion:nil];
+    [presenter presentViewController:sheet animated:YES completion:nil];
 }
 
 @interface SPKReelsButtonTapFallback : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIButton *button;
 @property (nonatomic, weak) UIView *ufi;
+@property (nonatomic) NSUInteger tapGeneration;
 @end
 
 @implementation SPKReelsButtonTapFallback
@@ -778,12 +790,17 @@ static void SPKReelsPresentFallbackSheet(UIButton *button, UIView *ufi) {
     UIView *ufi = self.ufi;
     if (!button || !ufi)
         return;
+    NSUInteger generation = ++self.tapGeneration;
     // Give the primary-action menu first chance to present.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-                       if (button.window && ufi.window)
+                       if (self.tapGeneration == generation && button.window && ufi.window)
                            SPKReelsPresentFallbackSheet(button, ufi);
                    });
+}
+
+- (void)menuWillDisplay {
+    self.tapGeneration++;
 }
 @end
 
@@ -804,8 +821,16 @@ static void SPKReelsEnsureTapFallback(UIButton *button, UIView *ufi) {
         objc_setAssociatedObject(button, kSPKReelsTapFallbackKey, fallback,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // Always point at the CURRENT owning UFI (cell reuse hands the
-    // button to the next reel; a stale weak UFI made actions dead).
+    __weak SPKReelsButtonTapFallback *weakFallback = fallback;
+    if ([button isKindOfClass:[SPKChromeButton class]]) {
+        ((SPKChromeButton *)button).menuWillDisplayHandler = ^{
+            [weakFallback menuWillDisplay];
+        };
+    }
+    // Always point at the CURRENT owning UFI and invalidate any delayed
+    // fallback from the previous reel.
+    if (fallback.ufi != ufi)
+        fallback.tapGeneration++;
     fallback.ufi = ufi;
 }
 
@@ -824,7 +849,10 @@ static void SPKRemoveReelsActionButton(UIView *ufi) {
     UIButton *button = SPKReelsExistingActionButton(ufi);
     // Cell reuse can hand the button to the next reel's UFI before the
     // old UFI's window-loss fires; only the owning UFI may remove it.
-    UIView *owner = objc_getAssociatedObject(button, kSPKReelsActionButtonOwnerKey);
+    SPKReelsWeakViewReference *ownerReference =
+        objc_getAssociatedObject(button, kSPKReelsActionButtonOwnerKey);
+    UIView *owner = [ownerReference isKindOfClass:[SPKReelsWeakViewReference class]]
+        ? ownerReference.view : nil;
     if (!owner || owner == ufi)
         [button removeFromSuperview];
     objc_setAssociatedObject(ufi, kSPKReelsActionButtonAssocKey, nil,
@@ -896,8 +924,14 @@ void SPKInstallReelsActionButton(UIView *ufi) {
         objc_setAssociatedObject(ufi, kSPKReelsActionButtonAssocKey, button,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    objc_setAssociatedObject(button, kSPKReelsActionButtonOwnerKey, ufi,
-                             OBJC_ASSOCIATION_ASSIGN);
+    SPKReelsWeakViewReference *ownerReference =
+        objc_getAssociatedObject(button, kSPKReelsActionButtonOwnerKey);
+    if (![ownerReference isKindOfClass:[SPKReelsWeakViewReference class]]) {
+        ownerReference = [SPKReelsWeakViewReference new];
+        objc_setAssociatedObject(button, kSPKReelsActionButtonOwnerKey, ownerReference,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    ownerReference.view = ufi;
     if (button.superview != host) {
         [button removeFromSuperview];
         [host addSubview:button];
@@ -909,6 +943,9 @@ void SPKInstallReelsActionButton(UIView *ufi) {
     button.alpha = 1.0;
     button.enabled = YES;
     button.userInteractionEnabled = YES;
+    SPKActionButtonContext *buttonContext = SPKActionButtonContextFromButton(button);
+    if (buttonContext.source != SPKActionButtonSourceReels || buttonContext.view != ufi)
+        SPKSetActionButtonContext(button, SPKReelsActionContext(ufi));
     SPKReelsEnsureTapFallback(button, ufi);
     button.layer.zPosition = 1000.0;
     if (host.subviews.lastObject != button)
@@ -931,6 +968,15 @@ void SPKInstallReelsActionButton(UIView *ufi) {
                                  OBJC_ASSOCIATION_COPY_NONATOMIC);
     }
     SPKApplyGlassButtonStyleWithIcon(button, [SPKAssetUtils reelsOptionsIcon]);
+    button.backgroundColor = UIColor.clearColor;
+    button.layer.borderWidth = 0.0;
+    button.layer.shadowOpacity = 0.0;
+    if ([button isKindOfClass:[SPKChromeButton class]]) {
+        SPKChromeButton *chromeButton = (SPKChromeButton *)button;
+        chromeButton.bubbleColor = UIColor.clearColor;
+        chromeButton.bubbleEffect = nil;
+        chromeButton.iconView.layer.shadowOpacity = 0.0;
+    }
 }
 
 %group SPKReelsActionButtonHooks

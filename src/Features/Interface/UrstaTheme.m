@@ -3,6 +3,7 @@
 #import <objc/runtime.h>
 #import <string.h>
 #import <QuartzCore/QuartzCore.h>
+#import <AVFoundation/AVFoundation.h>
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -69,10 +70,29 @@ static const UrstaThemePreset kUrstaThemePresets[] = {
 };
 static const NSUInteger kUrstaThemePresetCount = sizeof(kUrstaThemePresets) / sizeof(kUrstaThemePresets[0]);
 
+static BOOL UrstaThemeIsDarkAppearance(void) {
+    NSString *appearance = [SPKUtils getStringPref:@"ursta_theme_appearance"];
+    if ([appearance isEqualToString:@"dark"])
+        return YES;
+    if ([appearance isEqualToString:@"light"])
+        return NO;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]])
+            continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.windowLevel == UIWindowLevelNormal && window.isKeyWindow)
+                return window.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+        }
+    }
+    return UIScreen.mainScreen.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+}
+
+static UIColor *UrstaThemeColorFromHex(NSString *hex);
+
 static const UrstaThemePreset *UrstaThemeCurrentPreset(void) {
     NSString *identifier = [SPKUtils getStringPref:kUrstaThemePresetKey];
     if ([SPKUtils getBoolPref:@"ursta_theme_daynight_auto"]) {
-        BOOL dark = UIScreen.mainScreen.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+        BOOL dark = UrstaThemeIsDarkAppearance();
         NSString *autoID = [SPKUtils getStringPref:dark ? @"ursta_theme_night_preset" : @"ursta_theme_day_preset"];
         if (autoID.length)
             identifier = autoID;
@@ -87,10 +107,24 @@ static const UrstaThemePreset *UrstaThemeCurrentPreset(void) {
 }
 
 static UIColor *UrstaThemePrimaryColor(const UrstaThemePreset *preset) {
+    if (strcmp(preset->identifier, "custom") == 0) {
+        UIColor *custom = UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_mid"])
+            ?: UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_top"])
+            ?: UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_bottom"]);
+        if (custom)
+            return custom;
+    }
     return [UIColor colorWithRed:preset->primaryRed green:preset->primaryGreen blue:preset->primaryBlue alpha:1.0];
 }
 
 static UIColor *UrstaThemeSecondaryColor(const UrstaThemePreset *preset) {
+    if (strcmp(preset->identifier, "custom") == 0) {
+        UIColor *custom = UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_bottom"])
+            ?: UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_top"])
+            ?: UrstaThemeColorFromHex([SPKUtils getStringPref:@"ursta_theme_custom_mid"]);
+        if (custom)
+            return custom;
+    }
     return [UIColor colorWithRed:preset->secondaryRed green:preset->secondaryGreen blue:preset->secondaryBlue alpha:1.0];
 }
 
@@ -169,7 +203,7 @@ NSArray<NSDictionary *> *UrstaThemePresetInfos(void) {
             @"identifier" : @(preset->identifier),
             @"title" : SPKL(@(preset->titleKey)),
             @"swatch" : UrstaThemePresetSwatchImage(preset),
-            @"primary" : [UIColor colorWithRed:preset->primaryRed green:preset->primaryGreen blue:preset->primaryBlue alpha:1],
+            @"primary" : UrstaThemePrimaryColor(preset),
             @"top" : [UIColor colorWithRed:preset->topRed green:preset->topGreen blue:preset->topBlue alpha:1],
             @"mid" : [UIColor colorWithRed:preset->midRed green:preset->midGreen blue:preset->midBlue alpha:1],
             @"bottom" : [UIColor colorWithRed:preset->bottomRed green:preset->bottomGreen blue:preset->bottomBlue alpha:1],
@@ -187,6 +221,7 @@ void UrstaThemeSelectPreset(NSString *identifier) {
     // master switch and the background on so the choice is visible at
     // once instead of silently doing nothing (the old wallpaper bug).
     SPKPreferenceSetObject(identifier, kUrstaThemePresetKey);
+    SPKPreferenceSetObject(@NO, @"ursta_theme_daynight_auto");
     SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
     SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
     [[NSUserDefaults standardUserDefaults] synchronize];
@@ -226,12 +261,10 @@ static NSString *const kUrstaThemeAppliedBarBackground = @"appliedBarBackground"
 // can be restored when the chat theme turns off even if the view is no
 // longer recognisable as a chat surface (or no longer in a window).
 static NSString *const kUrstaThemeChatTint = @"chatTint";
-// Forced dark interface style on root/thread views while their gradient
-// is on (light-mode text would be unreadable on the dark purple):
-// original/applied UIUserInterfaceStyle plus which option(s) want it.
-static NSString *const kUrstaThemeOriginalOverrideStyle = @"originalOverrideStyle";
-static NSString *const kUrstaThemeAppliedOverrideStyle = @"appliedOverrideStyle";
-static NSString *const kUrstaThemeOverrideScope = @"overrideScope";
+static NSString *const kUrstaThemeOriginalWindowStyle = @"originalWindowStyle";
+static NSString *const kUrstaThemeAppliedWindowStyle = @"appliedWindowStyle";
+static NSString *const kUrstaThemeOriginalKeyboardAppearance = @"originalKeyboardAppearance";
+static NSString *const kUrstaThemeAppliedKeyboardAppearance = @"appliedKeyboardAppearance";
 static NSString *const kUrstaThemePaintOriginal = @"paintOriginal";
 static NSString *const kUrstaThemePaintApplied = @"paintApplied";
 static NSString *const kUrstaThemePaintLayerOriginal = @"paintLayerOriginal";
@@ -267,6 +300,94 @@ static NSMutableDictionary *UrstaThemeStateForView(UIView *view, BOOL create) {
         [UrstaThemeTintedViews() addObject:view];
     }
     return state;
+}
+
+static void UrstaThemeSetWindowInterfaceStyle(UIWindow *window, UIUserInterfaceStyle style) {
+    NSMutableDictionary *state = UrstaThemeStateForView(window, NO);
+    NSNumber *applied = state[kUrstaThemeAppliedWindowStyle];
+    if (style == UIUserInterfaceStyleUnspecified) {
+        if (!applied)
+            return;
+        if (window.overrideUserInterfaceStyle == (UIUserInterfaceStyle)applied.integerValue) {
+            NSNumber *original = state[kUrstaThemeOriginalWindowStyle];
+            window.overrideUserInterfaceStyle = original
+                ? (UIUserInterfaceStyle)original.integerValue
+                : UIUserInterfaceStyleUnspecified;
+        }
+        [state removeObjectForKey:kUrstaThemeOriginalWindowStyle];
+        [state removeObjectForKey:kUrstaThemeAppliedWindowStyle];
+        return;
+    }
+
+    state = UrstaThemeStateForView(window, YES);
+    applied = state[kUrstaThemeAppliedWindowStyle];
+    if (!applied) {
+        state[kUrstaThemeOriginalWindowStyle] = @(window.overrideUserInterfaceStyle);
+    } else if (window.overrideUserInterfaceStyle != (UIUserInterfaceStyle)applied.integerValue) {
+        state[kUrstaThemeOriginalWindowStyle] = @(window.overrideUserInterfaceStyle);
+    }
+    state[kUrstaThemeAppliedWindowStyle] = @(style);
+    if (window.overrideUserInterfaceStyle != style)
+        window.overrideUserInterfaceStyle = style;
+}
+
+static void UrstaThemeRestoreKeyboardAppearance(UIView *view) {
+    NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
+    NSNumber *applied = state[kUrstaThemeAppliedKeyboardAppearance];
+    if (!applied)
+        return;
+    UIKeyboardAppearance current = UIKeyboardAppearanceDefault;
+    if ([view isKindOfClass:[UITextField class]])
+        current = ((UITextField *)view).keyboardAppearance;
+    else if ([view isKindOfClass:[UITextView class]])
+        current = ((UITextView *)view).keyboardAppearance;
+    else if ([view isKindOfClass:[UISearchBar class]])
+        current = ((UISearchBar *)view).keyboardAppearance;
+    if (current == (UIKeyboardAppearance)applied.integerValue) {
+        NSNumber *original = state[kUrstaThemeOriginalKeyboardAppearance];
+        UIKeyboardAppearance restore = original
+            ? (UIKeyboardAppearance)original.integerValue
+            : UIKeyboardAppearanceDefault;
+        if ([view isKindOfClass:[UITextField class]])
+            ((UITextField *)view).keyboardAppearance = restore;
+        else if ([view isKindOfClass:[UITextView class]])
+            ((UITextView *)view).keyboardAppearance = restore;
+        else if ([view isKindOfClass:[UISearchBar class]])
+            ((UISearchBar *)view).keyboardAppearance = restore;
+    }
+    [state removeObjectForKey:kUrstaThemeOriginalKeyboardAppearance];
+    [state removeObjectForKey:kUrstaThemeAppliedKeyboardAppearance];
+}
+
+static void UrstaThemeSetKeyboardAppearance(UIView *view, UIKeyboardAppearance appearance) {
+    if (![view isKindOfClass:[UITextField class]] &&
+        ![view isKindOfClass:[UITextView class]] &&
+        ![view isKindOfClass:[UISearchBar class]])
+        return;
+    if (appearance == UIKeyboardAppearanceDefault) {
+        UrstaThemeRestoreKeyboardAppearance(view);
+        return;
+    }
+    NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
+    NSNumber *applied = state[kUrstaThemeAppliedKeyboardAppearance];
+    UIKeyboardAppearance current = [view isKindOfClass:[UITextField class]]
+        ? ((UITextField *)view).keyboardAppearance
+        : [view isKindOfClass:[UITextView class]]
+            ? ((UITextView *)view).keyboardAppearance
+            : ((UISearchBar *)view).keyboardAppearance;
+    if (!applied)
+        state[kUrstaThemeOriginalKeyboardAppearance] = @(current);
+    else if (current != (UIKeyboardAppearance)applied.integerValue)
+        state[kUrstaThemeOriginalKeyboardAppearance] = @(current);
+    state[kUrstaThemeAppliedKeyboardAppearance] = @(appearance);
+    if (current == appearance)
+        return;
+    if ([view isKindOfClass:[UITextField class]])
+        ((UITextField *)view).keyboardAppearance = appearance;
+    else if ([view isKindOfClass:[UITextView class]])
+        ((UITextView *)view).keyboardAppearance = appearance;
+    else
+        ((UISearchBar *)view).keyboardAppearance = appearance;
 }
 
 static void UrstaThemeTintView(UIView *view, UIColor *primary, UIColor *secondary) {
@@ -319,44 +440,6 @@ static void UrstaThemeRestoreTint(UIView *view) {
     [state removeObjectForKey:kUrstaThemeAppliedUnselectedTint];
     [state removeObjectForKey:kUrstaThemeOriginalUnselectedTint];
     [state removeObjectForKey:kUrstaThemeChatTint];
-}
-
-// Forces dark appearance on a root/thread view while its gradient is on,
-// so Instagram's dynamic colors resolve to their dark variants (light
-// text on the dark purple) instead of light-mode black-on-purple. The
-// trait propagates to subviews; presented sheets and the keyboard hang
-// off the window, not the root view, and are unaffected. The exact
-// original style is recorded and restored, but only while the view still
-// shows the dark style we applied -- if Instagram set its own override
-// meanwhile, that newer value is adopted as the original on the next
-// apply and wins on removal.
-static void UrstaThemeApplyDarkOverride(UIView *view, NSUInteger scope) {
-    NSMutableDictionary *state = UrstaThemeStateForView(view, YES);
-    state[kUrstaThemeOverrideScope] = @(scope);
-    NSNumber *applied = state[kUrstaThemeAppliedOverrideStyle];
-    if (applied && view.overrideUserInterfaceStyle == (UIUserInterfaceStyle)applied.integerValue) {
-        return; // Already showing our override; original already recorded.
-    }
-    state[kUrstaThemeOriginalOverrideStyle] = @(view.overrideUserInterfaceStyle);
-    state[kUrstaThemeAppliedOverrideStyle] = @(UIUserInterfaceStyleDark);
-    view.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-}
-
-static void UrstaThemeRemoveDarkOverride(UIView *view) {
-    NSMutableDictionary *state = UrstaThemeStateForView(view, NO);
-    NSNumber *applied = state[kUrstaThemeAppliedOverrideStyle];
-    if (!applied) {
-        return;
-    }
-    if (view.overrideUserInterfaceStyle == (UIUserInterfaceStyle)applied.integerValue) {
-        NSNumber *original = state[kUrstaThemeOriginalOverrideStyle];
-        view.overrideUserInterfaceStyle = original
-            ? (UIUserInterfaceStyle)original.integerValue
-            : UIUserInterfaceStyleUnspecified;
-    }
-    [state removeObjectForKey:kUrstaThemeOriginalOverrideStyle];
-    [state removeObjectForKey:kUrstaThemeAppliedOverrideStyle];
-    [state removeObjectForKey:kUrstaThemeOverrideScope];
 }
 
 // MARK: - Purple gradient background
@@ -1040,12 +1123,7 @@ static BOOL UrstaThemeColorIsNeutralBackdrop(UIColor *color, UITraitCollection *
 // navigation transition. Per-instance setting has no such path.
 static UIKeyboardAppearance UrstaThemeCachedKeyboardAppearance = UIKeyboardAppearanceDefault;
 static void UrstaThemeApplyKeyboardAppearanceToView(UIView *view) {
-    if ([view isKindOfClass:[UITextField class]])
-        ((UITextField *)view).keyboardAppearance = UrstaThemeCachedKeyboardAppearance;
-    else if ([view isKindOfClass:[UITextView class]])
-        ((UITextView *)view).keyboardAppearance = UrstaThemeCachedKeyboardAppearance;
-    else if ([view isKindOfClass:[UISearchBar class]])
-        ((UISearchBar *)view).keyboardAppearance = UrstaThemeCachedKeyboardAppearance;
+    UrstaThemeSetKeyboardAppearance(view, UrstaThemeCachedKeyboardAppearance);
 }
 // Feed top header: full-width visual-effect bar pinned near the top.
 // Its material renders ABOVE backgroundColor, so painting alone left
@@ -1229,6 +1307,7 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
     }
     if ([view isKindOfClass:[UrstaThemeGradientContainerView class]] ||
         [view isKindOfClass:[UIImageView class]] ||
+        [view.layer isKindOfClass:[AVPlayerLayer class]] ||
         ([view isKindOfClass:[UIVisualEffectView class]] &&
          !UrstaThemeViewIsProfileCardOrButton(view) && !topHeaderEffect) ||
         [view isKindOfClass:[UINavigationBar class]] ||
@@ -1417,7 +1496,9 @@ static void UrstaThemeRestoreView(UIView *view) {
     UrstaThemeRemoveGradient(view);
     UrstaThemeRemoveBarBackground(view);
     UrstaThemeRemoveCustomTabBarBackground(view);
-    UrstaThemeRemoveDarkOverride(view);
+    UrstaThemeRestoreKeyboardAppearance(view);
+    if ([view isKindOfClass:[UIWindow class]])
+        UrstaThemeSetWindowInterfaceStyle((UIWindow *)view, UIUserInterfaceStyleUnspecified);
     // Only writes an original back over the exact color we applied. A view
     // we never tinted (gradient-only state) or one Instagram recolored
     // meanwhile keeps its current tint -- restoring there would clobber
@@ -1701,6 +1782,7 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
         UIView *view = stack.lastObject;
         [stack removeLastObject];
         if (view != window) {
+            UrstaThemeApplyKeyboardAppearanceToView(view);
             // Detected without the chatOn gate: with the chat theme off
             // these views must still be found so their chat tint and
             // gradient are restored instead of leaking.
@@ -1783,22 +1865,6 @@ static void UrstaThemeApplyToWindow(UIWindow *window, UIColor *primary, UIColor 
                     UrstaThemeApplyGradient(view, scope);
                 } else {
                     UrstaThemeRemoveGradient(view);
-                }
-                // Root/thread views force dark appearance while their
-                // gradient is on, so light-mode dynamic colors do not
-                // render black-on-purple. Scroll surfaces inherit the
-                // trait from the root/thread view above them.
-                NSUInteger overrideScope = 0;
-                if (view == rootView && gradientOn) {
-                    overrideScope |= UrstaThemeGradientScopeMain;
-                }
-                if (isThreadRoot && chatOn) {
-                    overrideScope |= UrstaThemeGradientScopeChat;
-                }
-                if (overrideScope && !excluded) {
-                    UrstaThemeApplyDarkOverride(view, overrideScope);
-                } else if (view == rootView || isThreadRoot) {
-                    UrstaThemeRemoveDarkOverride(view);
                 }
             }
         }
@@ -1964,96 +2030,9 @@ static void UrstaThemeSwizzle(Class cls, SEL selector, IMP replacement,
 }
 
 
-// MARK: - Semantic color layer (RyukGram analysis 2026-12-16)
-//
-// RyukGram themes at IG's color source instead of painting views, which
-// is why its gradient reaches headers/separators our paint walk misses
-// (black strips). First step here: swizzle UIKit's semantic color
-// factories so any surface IG colors from them inherits the theme.
-// Strictly gated: theme enabled + paint on + no wallpaper (wallpaper
-// mode clears surfaces onto the image instead). Originals always kept
-// and returned whenever the gate is off, so turning the theme off
-// restores stock colors for every future lookup. The positioned paint
-// walk stays: it alone knows each surface's Y in the divided gradient.
-typedef UIColor *(*UrstaThemeColorIMP)(id, SEL);
-static BOOL UrstaThemeSemanticActive(void) {
-    return UrstaThemeEnabledCached && UrstaThemeCachedPaintOn &&
-           !UrstaThemeWallpaperActive();
-}
-static UIColor *UrstaThemeSemanticBackground(CGFloat t, CGFloat scale) {
-    UIColor *base = UrstaThemeSampleGradientColor(
-        UrstaThemeGradientColorsForView(nil), t);
-    if (!base)
-        return nil;
-    return scale == 1.0 ? base : UrstaThemeScaledColor(base, scale);
-}
-#define URSTA_SEMANTIC_COLOR(NAME, EXPR)                                       \
-    static UrstaThemeColorIMP UrstaThemeOriginal_##NAME;                       \
-    static UIColor *UrstaThemeSemantic_##NAME(id self, SEL _cmd) {             \
-        if (UrstaThemeSemanticActive()) {                                      \
-            UIColor *color = (EXPR);                                           \
-            if (color)                                                         \
-                return color;                                                  \
-        }                                                                      \
-        return UrstaThemeOriginal_##NAME(self, _cmd);                          \
-    }
-URSTA_SEMANTIC_COLOR(systemBackgroundColor,
-                     UrstaThemeSemanticBackground(0.42, 1.0))
-URSTA_SEMANTIC_COLOR(secondarySystemBackgroundColor,
-                     UrstaThemeSemanticBackground(0.42, 1.18))
-URSTA_SEMANTIC_COLOR(tertiarySystemBackgroundColor,
-                     UrstaThemeSemanticBackground(0.42, 1.36))
-URSTA_SEMANTIC_COLOR(systemGroupedBackgroundColor,
-                     UrstaThemeSemanticBackground(0.30, 1.0))
-URSTA_SEMANTIC_COLOR(secondarySystemGroupedBackgroundColor,
-                     UrstaThemeSemanticBackground(0.42, 1.18))
-URSTA_SEMANTIC_COLOR(tertiarySystemGroupedBackgroundColor,
-                     UrstaThemeSemanticBackground(0.42, 1.36))
-URSTA_SEMANTIC_COLOR(separatorColor,
-                     [UIColor colorWithWhite:1.0 alpha:0.18])
-URSTA_SEMANTIC_COLOR(opaqueSeparatorColor,
-                     UrstaThemeSemanticBackground(0.42, 1.45))
-URSTA_SEMANTIC_COLOR(labelColor, [UIColor whiteColor])
-URSTA_SEMANTIC_COLOR(secondaryLabelColor,
-                     [UIColor colorWithWhite:1.0 alpha:0.72])
-URSTA_SEMANTIC_COLOR(tertiaryLabelColor,
-                     [UIColor colorWithWhite:1.0 alpha:0.48])
-#undef URSTA_SEMANTIC_COLOR
-
-static void UrstaThemeSwizzleClassMethod(Class cls, SEL selector,
-                                         IMP replacement, IMP *original) {
-    Method method = cls ? class_getClassMethod(cls, selector) : NULL;
-    if (!method)
-        return;
-    Class meta = object_getClass(cls);
-    const char *types = method_getTypeEncoding(method);
-    IMP originalIMP = method_getImplementation(method);
-    if (class_addMethod(meta, selector, replacement, types)) {
-        *original = originalIMP;
-    } else {
-        *original = method_setImplementation(method, replacement);
-    }
-}
-
-static void UrstaThemeInstallSemanticColorHooks(void) {
-#define URSTA_INSTALL_SEMANTIC(NAME)                                           \
-    UrstaThemeSwizzleClassMethod(                                              \
-        [UIColor class], @selector(NAME),                                      \
-        (IMP)UrstaThemeSemantic_##NAME,                                        \
-        (IMP *)&UrstaThemeOriginal_##NAME)
-    URSTA_INSTALL_SEMANTIC(systemBackgroundColor);
-    URSTA_INSTALL_SEMANTIC(secondarySystemBackgroundColor);
-    URSTA_INSTALL_SEMANTIC(tertiarySystemBackgroundColor);
-    URSTA_INSTALL_SEMANTIC(systemGroupedBackgroundColor);
-    URSTA_INSTALL_SEMANTIC(secondarySystemGroupedBackgroundColor);
-    URSTA_INSTALL_SEMANTIC(tertiarySystemGroupedBackgroundColor);
-    URSTA_INSTALL_SEMANTIC(separatorColor);
-    URSTA_INSTALL_SEMANTIC(opaqueSeparatorColor);
-    URSTA_INSTALL_SEMANTIC(labelColor);
-    URSTA_INSTALL_SEMANTIC(secondaryLabelColor);
-    URSTA_INSTALL_SEMANTIC(tertiaryLabelColor);
-#undef URSTA_INSTALL_SEMANTIC
-}
+// UIKit's semantic color factories stay untouched. Replacing them globally
+// also recolors alerts, pickers, menus, and the tweak's own settings; theme
+// background colors are instead applied only to the scoped view surfaces below.
 
 typedef void (*UrstaThemeAppearIMP)(id, SEL, BOOL);
 static UrstaThemeAppearIMP UrstaThemeOriginalViewWillAppear;
@@ -2103,7 +2082,6 @@ static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color)
 }
 
 static void UrstaThemeInstallNavigationHooks(void) {
-    UrstaThemeInstallSemanticColorHooks();
     UrstaThemeSwizzle([UIView class], @selector(setBackgroundColor:),
                       (IMP)UrstaThemeSetBackgroundColor,
                       (IMP *)&UrstaThemeOriginalSetBackgroundColor);
@@ -2130,7 +2108,7 @@ static void UrstaThemeApplyAppearanceAndKeyboard(void) {
             continue;
         for (UIWindow *window in ((UIWindowScene *)scene).windows)
             if (window.windowLevel == UIWindowLevelNormal)
-                window.overrideUserInterfaceStyle = style;
+                UrstaThemeSetWindowInterfaceStyle(window, style);
     }
     NSString *keyboard = [SPKUtils getStringPref:@"ursta_theme_keyboard"];
     UIKeyboardAppearance kb = UIKeyboardAppearanceDefault;
@@ -2144,7 +2122,6 @@ static void UrstaThemeApplyAppearanceAndKeyboard(void) {
 }
 
 static void UrstaThemeApplyOnMainQueueBody(void) {
-    UrstaThemeApplyAppearanceAndKeyboard();
     // getBoolPref already honors the master "disable all" overlay via the
     // registered default (NO); safe-startup mode is checked explicitly.
     if (![SPKUtils getBoolPref:kUrstaThemeEnabledKey] || SPKStabilityGuardIsSafeStartupMode()) {
@@ -2154,6 +2131,7 @@ static void UrstaThemeApplyOnMainQueueBody(void) {
         return;
     }
     UrstaThemeEnabledCached = YES;
+    UrstaThemeApplyAppearanceAndKeyboard();
     // Every full apply re-checks the wallpaper file once (the 2s cache
     // then serves the hot path), so a just-written/removed wallpaper
     // can never be painted over by a stale active flag.
@@ -2205,16 +2183,6 @@ static void UrstaThemeApplyOnMainQueueBody(void) {
             (!chatOn ||
              !UrstaThemeViewIsChatTintSurface(view, threadClass, composerClass))) {
             UrstaThemeRestoreTint(view);
-        }
-        if (state[kUrstaThemeAppliedOverrideStyle]) {
-            NSUInteger overrideScope =
-                [state[kUrstaThemeOverrideScope] unsignedIntegerValue];
-            BOOL keepOverride =
-                (gradientOn && (overrideScope & UrstaThemeGradientScopeMain)) ||
-                (chatOn && (overrideScope & UrstaThemeGradientScopeChat));
-            if (!keepOverride) {
-                UrstaThemeRemoveDarkOverride(view);
-            }
         }
         if (!state[kUrstaThemeGradientContainer]) {
             continue;
@@ -2708,6 +2676,7 @@ UIImage *UrstaThemeBackgroundImageThumbnail(void) {
     SPKPreferenceSetObject(hex, self.prefKey);
     if (self.selectsCustomPreset) {
         SPKPreferenceSetObject(@"custom", kUrstaThemePresetKey);
+        SPKPreferenceSetObject(@NO, @"ursta_theme_daynight_auto");
     }
     SPKPreferenceSetObject(@YES, kUrstaThemeEnabledKey);
     SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);

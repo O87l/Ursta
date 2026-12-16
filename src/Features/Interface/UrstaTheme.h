@@ -10,10 +10,10 @@
 // InstagramHeaders.h). No Instagram classes are swizzled and no private
 // selectors are guessed: the engine walks the live window hierarchy, records
 // every tint it replaces, and restores the exact originals when the theme is
-// turned off. Two UIKit hooks (UIView didMoveToWindow filtered to the
-// painted surface classes, UIWindow traitCollectionDidChange), gated on
-// the theme being enabled, schedule a coalesced re-apply when navigation
-// creates new surfaces. Off by default.
+// turned off. Scoped UIKit lifecycle/background hooks schedule a coalesced
+// re-apply when navigation creates new surfaces; UIKit semantic color factories
+// and system presentation surfaces are left untouched. Appearance and keyboard
+// overrides are restored when the theme is disabled. Off by default.
 
 /// Master switch (BOOL, default NO).
 FOUNDATION_EXPORT NSString *const kUrstaThemeEnabledKey;
