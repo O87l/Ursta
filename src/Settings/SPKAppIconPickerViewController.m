@@ -10,6 +10,7 @@
 #import "SPKAppIconCatalog.h"
 
 @interface SPKAppIconPickerViewController ()
+@property (nonatomic) BOOL didWarnAboutSigning;
 @property (nonatomic, copy) void (^onSelect)(NSString *identifier);
 
 - (void)spk_setAlternateIconName:(NSString *)name
@@ -36,6 +37,20 @@
     // The icon can change underneath us (or fail silently); resync from the system.
     self.selectedIdentifier = [SPKAppIconCatalog currentAppIconIdentifier];
     [self refreshSelectionHighlight];
+    if (self.didWarnAboutSigning) return;
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    NSArray *expected = info[@"UrstaExpectedIcons"];
+    if (![expected isKindOfClass:NSArray.class] || !expected.count) return;
+    NSString *key = UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad ? @"CFBundleIcons~ipad" : @"CFBundleIcons";
+    NSDictionary *icons = info[key];
+    NSDictionary *actual = [icons isKindOfClass:NSDictionary.class] ? icons[@"CFBundleAlternateIcons"] : nil;
+    if ([actual isKindOfClass:NSDictionary.class] &&
+        [[NSSet setWithArray:expected] isEqualToSet:[NSSet setWithArray:actual.allKeys]]) return;
+    self.didWarnAboutSigning = YES;
+    [SPKIGAlertPresenter presentAlertFromViewController:self
+        title:SPKL(@"SETTINGS_APP_ICON_PICKER_APP_ICONS_UNAVAILABLE_TEXT")
+        message:@"قائمة الأيقونات المثبّتة تختلف عن نسخة Ursta. قد يكون تطبيق التوقيع غيّرها. أعد التوقيع مع الحفاظ على الأيقونات الأصلية." // SPK_I18N_IGNORE: Arabic signing notice
+        actions:@[ [SPKIGAlertAction actionWithTitle:SPKL(@"ALERT_ACTION_OK") style:SPKIGAlertActionStyleDefault handler:nil] ]];
 }
 
 #pragma mark - SPKIconPickerViewController

@@ -235,10 +235,7 @@ embed_safari_extension() {
 }
 
 inject_custom_icons() {
-    # Ursta does not ship the old Sparkle alternate icons
-    # (sparkle / sparkle-dark / sparkle-neutral), so pass the IPA through
-    # unchanged until Ursta alternates are packaged.
-    cp "$1" "$2"
+    python3 "$ROOT_DIR/tools/ursta_package.py" prepare "$1" "$2"
 }
 
 # Rename the freshly built .deb to Sparkle_v<version>_<rootless|rootful>.deb.
@@ -508,7 +505,7 @@ then
         mv -f "$ipa_embed_tmp" "$ipa_stage_input"
     fi
 
-    # Alternate icons (currently a pass-through; see inject_custom_icons)
+    # Prepare icons before final assembly; never rewrite the upload afterwards.
     inject_custom_icons "$ipa_stage_input" "$ipa_icons_tmp"
     mv -f "$ipa_icons_tmp" "$ipa_stage_input"
 

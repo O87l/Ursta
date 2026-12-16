@@ -3,7 +3,7 @@
 # https://github.com/ISnackable/YTCubePlus/blob/main/.github/workflows/Build.yml
 # https://github.com/BandarHL/BHTwitter/actions/workflows/build.yml
 
-name: Build and Package Sparkle
+name: Build and Package Ursta
 
 on:
     push:
@@ -56,6 +56,16 @@ jobs:
               with:
                 path: main
                 submodules: recursive
+
+            - uses: actions/setup-python@v5
+              with:
+                python-version: '3.12'
+
+            - name: Check Ursta resources
+              working-directory: main
+              run: |
+                python3 -m pip install 'Pillow>=10,<13'
+                python3 -B -m unittest discover -s tests
 
             - name: Install Dependencies
               run: brew install ldid dpkg make autoconf automake cmake libtool meson nasm ninja pkgconf wget yasm
@@ -179,7 +189,8 @@ jobs:
                 chmod +x ./fetch-ffmpegkit.sh
                 ./fetch-ffmpegkit.sh
             
-            - name: Build Sparkle tweak for sideloading (as IPA)
+            - name: Build Ursta IPA
+              # The same bundle ID is checked again on the final archive.
               run: |
                 pip install --force-reinstall https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
                 
@@ -189,27 +200,32 @@ jobs:
                 export PATH=.:$PATH
                 ls -la
 
-                FLAGS="--release"
-                if [ "${{ inputs.for_sidestore }}" = "true" ]; then
-                  FLAGS="--sidestore"
-                fi
-                if [ "${{ inputs.with_flex }}" = "true" ]; then
-                  FLAGS="$FLAGS --flex"
-                fi
-                if [ -n "${{ inputs.bundle_id }}" ]; then
-                  FLAGS="$FLAGS --bundle-id ${{ inputs.bundle_id }}"
-                fi
-                ./build.sh ipa $FLAGS
+                flags=(--release)
+                if [[ "$SIDESTORE" == true ]]; then flags=(--sidestore); fi
+                if [[ "$WITH_FLEX" == true ]]; then flags+=(--flex); fi
+                ./build.sh ipa "${flags[@]}" --bundle-id "$URSTA_ID"
                 ls -la packages
                 
               env:
                 THEOS: ${{ github.workspace }}/theos
+                SIDESTORE: ${{ inputs.for_sidestore }}
+                WITH_FLEX: ${{ inputs.with_flex }}
+                URSTA_ID: ${{ inputs.bundle_id || 'com.abddev.ursta' }}
 
-            - name: Pass package name to upload action
+            - name: Verify the exact IPA before upload
+              env:
+                SIDESTORE: ${{ inputs.for_sidestore }}
+                URSTA_ID: ${{ inputs.bundle_id || 'com.abddev.ursta' }}
               id: package_name
               run: |
-                # build.sh already produces Sparkle[_<flags>]_v<version>_IG_v<ig version>.ipa
-                IPA_PATH="$(ls -t main/packages/Sparkle_*_IG_v*.ipa | head -n1)"
+                shopt -s nullglob
+                packages=(main/packages/Sparkle_*_IG_v*.ipa)
+                [[ ${#packages[@]} == 1 ]] || { echo 'Expected one output IPA'; exit 1; }
+                IPA_PATH="${packages[0]}"
+                count=9
+                if [[ "$SIDESTORE" == true ]]; then count=0; fi
+                python3 main/tools/ursta_package.py verify "$IPA_PATH" --bundle "$URSTA_ID" --extensions "$count"
+                shasum -a 256 "$IPA_PATH"
                 echo "package=$(basename "$IPA_PATH")" >> "$GITHUB_OUTPUT"
                 echo "path=${IPA_PATH}" >> "$GITHUB_OUTPUT"
 
@@ -224,8 +240,8 @@ jobs:
             - name: Create Release
               uses: softprops/action-gh-release@v2.0.6
               with:
-                name: Sparkle v${{ steps.sparkle_version.outputs.version }}
-                files: ${{ github.workspace }}/main/packages/Sparkle_*_IG_v*.ipa
+                name: Ursta v${{ steps.sparkle_version.outputs.version }}
+                files: ${{ github.workspace }}/${{ steps.package_name.outputs.path }}
                 draft: true
 
             - name: Output Release URL

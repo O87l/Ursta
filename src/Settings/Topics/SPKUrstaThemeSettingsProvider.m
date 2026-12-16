@@ -348,17 +348,23 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     return [SPKSetting menuCellWithTitle:SPKL(titleKey) subtitle:@"" menu:[UIMenu menuWithTitle:@"" children:children]];
 }
 
-- (void)openDayNight {
-    [self pushSections:@[ SPKTopicSection(SPKL(@"URSTA_THEME_DAYNIGHT"), @[
+- (NSArray *)sectionsForDayNight {
+    return @[ SPKTopicSection(SPKL(@"URSTA_THEME_DAYNIGHT"), @[
         [self switchRow:@"URSTA_THEME_DAYNIGHT_AUTO" key:@"ursta_theme_daynight_auto"],
         [self presetMenuRow:@"URSTA_THEME_DAY_PRESET" key:@"ursta_theme_day_preset"],
         [self presetMenuRow:@"URSTA_THEME_NIGHT_PRESET" key:@"ursta_theme_night_preset"],
-    ], nil) ] title:SPKL(@"URSTA_THEME_DAYNIGHT")];
+    ], nil) ];
 }
 
-- (void)openPerScreen {
+- (void)openDayNight {
+    [self pushSections:[self sectionsForDayNight] title:SPKL(@"URSTA_THEME_DAYNIGHT")];
+}
+
+- (NSArray *)sectionsForPerScreen {
     NSMutableArray *rows = [NSMutableArray array];
     for (NSArray *surface in @[
+             @[ @"URSTA_THEME_SURFACE_ACTIVITY", @"ursta_theme_surface_activity" ],
+             @[ @"URSTA_THEME_SURFACE_COMMENTS", @"ursta_theme_surface_comments" ],
              @[ @"URSTA_THEME_SURFACE_FEED", @"ursta_theme_surface_feed" ],
              @[ @"URSTA_THEME_SURFACE_PROFILE", @"ursta_theme_surface_profile" ],
              @[ @"URSTA_THEME_SURFACE_EXPLORE", @"ursta_theme_surface_explore" ],
@@ -372,26 +378,33 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
         row.accessoryTextProvider = ^NSString * { return UrstaThemeHasColorForKey(key) ? @"✓" : @""; };
         [rows addObject:row];
     }
+    return @[ SPKTopicSection(SPKL(@"URSTA_THEME_PER_SCREEN"), rows, nil) ];
+}
+
+- (void)openPerScreen {
+    NSMutableArray *sections = [[self sectionsForPerScreen] mutableCopy];
     SPKSetting *tabs = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_THEME_TABS_ROW") subtitle:@""
                                                       icon:SPKSettingsSystemIcon(@"dock.rectangle", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                navSections:[SPKInterfaceSettingsProvider rootSetting].navSections];
     SPKSetting *profiles = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_THEME_PROFILES_ROW") subtitle:@""
                                                           icon:SPKSettingsSystemIcon(@"person.crop.rectangle.stack", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                    navSections:[SPKDataSettingsProvider rootSetting].navSections];
-    [self pushSections:@[
-        SPKTopicSection(SPKL(@"URSTA_THEME_PER_SCREEN"), rows, nil),
-        SPKTopicSection(@"", @[ tabs, profiles ], nil),
-    ] title:SPKL(@"URSTA_THEME_PER_SCREEN")];
+    [sections addObject:SPKTopicSection(@"", @[ tabs, profiles ], nil)];
+    [self pushSections:sections title:SPKL(@"URSTA_THEME_PER_SCREEN")];
+}
+
+- (NSArray *)sectionsForTabBar {
+    return @[ SPKTopicSection(SPKL(@"URSTA_THEME_TABBAR"), @[
+        [self switchRow:@"URSTA_THEME_GRADIENT_TITLE" key:kUrstaThemeGradientKey],
+        [self switchRow:@"URSTA_THEME_CHAT_TITLE" key:kUrstaThemeChatKey],
+    ], nil) ];
 }
 
 - (void)openTabBar {
-    [self pushSections:@[ SPKTopicSection(SPKL(@"URSTA_THEME_TABBAR"), @[
-        [self switchRow:@"URSTA_THEME_GRADIENT_TITLE" key:kUrstaThemeGradientKey],
-        [self switchRow:@"URSTA_THEME_CHAT_TITLE" key:kUrstaThemeChatKey],
-    ], nil) ] title:SPKL(@"URSTA_THEME_TABBAR")];
+    [self pushSections:[self sectionsForTabBar] title:SPKL(@"URSTA_THEME_TABBAR")];
 }
 
-- (void)openKeyboard {
+- (NSArray *)sectionsForKeyboard {
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
     for (NSArray *option in @[
              @[ @"URSTA_THEME_APPEARANCE_SYSTEM", @"system" ],
@@ -407,15 +420,18 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     }
     SPKSetting *row = [SPKSetting menuCellWithTitle:SPKL(@"URSTA_THEME_KEYBOARD") subtitle:@""
                                                menu:[UIMenu menuWithTitle:@"" children:children]];
-    [self pushSections:@[ SPKTopicSection(SPKL(@"URSTA_THEME_KEYBOARD"), @[ row ], nil) ]
-                 title:SPKL(@"URSTA_THEME_KEYBOARD")];
+    return @[ SPKTopicSection(SPKL(@"URSTA_THEME_KEYBOARD"), @[ row ], nil) ];
+}
+
+- (void)openKeyboard {
+    [self pushSections:[self sectionsForKeyboard] title:SPKL(@"URSTA_THEME_KEYBOARD")];
 }
 
 - (void)openFonts {
     [self.navigationController pushViewController:[[SPKFontPickerViewController alloc] init] animated:YES];
 }
 
-- (void)openWallpaper {
+- (NSArray *)sectionsForWallpaper {
     SPKSetting *wallpaper = [SPKSetting buttonCellWithTitle:SPKL(@"URSTA_THEME_BG_IMAGE_TITLE")
                                                    subtitle:UrstaThemeHasBackgroundImage() ? SPKL(@"URSTA_THEME_BG_IMAGE_SET") : @""
                                                        icon:SPKSettingsSystemIcon(@"photo", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
@@ -442,10 +458,26 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
                                                          icon:SPKSettingsSystemIcon(@"eyedropper", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                        action:^{ UrstaThemePickColorForKey(key, YES); }]];
     }
-    [self pushSections:@[
+    return @[
         SPKTopicSection(SPKL(@"URSTA_THEME_BG_HEADER"), @[ wallpaper, dim, remove ], nil),
         SPKTopicSection(SPKL(@"URSTA_THEME_CUSTOM_HEADER"), customRows, nil),
-    ] title:SPKL(@"URSTA_THEME_BG_IMAGE_TITLE")];
+    ];
+}
+
+- (void)openWallpaper {
+    [self pushSections:[self sectionsForWallpaper] title:SPKL(@"URSTA_THEME_BG_IMAGE_TITLE")];
+}
+
+// Use the same actions as the visible pages. Exclude cross-links to other
+// settings trees so global search never recurses through their aliases.
+- (NSArray *)themeSearchSections {
+    NSMutableArray *sections = [NSMutableArray array];
+    [sections addObjectsFromArray:[self sectionsForDayNight]];
+    [sections addObjectsFromArray:[self sectionsForPerScreen]];
+    [sections addObjectsFromArray:[self sectionsForTabBar]];
+    [sections addObjectsFromArray:[self sectionsForKeyboard]];
+    [sections addObjectsFromArray:[self sectionsForWallpaper]];
+    return sections;
 }
 
 - (void)resetTapped {
@@ -466,10 +498,12 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
 @implementation SPKUrstaThemeSettingsProvider
 
 + (SPKSetting *)rootSetting {
+    SPKUrstaThemePageViewController *page = [SPKUrstaThemePageViewController new];
     SPKSetting *root = [SPKSetting navigationCellWithTitle:SPKL(@"URSTA_THEME_HEADER")
                                                   subtitle:@""
                                                       icon:SPKSettingsSystemIcon(@"paintpalette.fill", 24.0, UIImageSymbolWeightRegular)
-                                            viewController:[SPKUrstaThemePageViewController new]];
+                                            viewController:page];
+    root.searchSectionsProvider = ^NSArray *{ return [page themeSearchSections]; };
     root.searchKeywords = @"theme themes gradient wallpaper background colors ثيم سمة خلفية ألوان";
     return root;
 }

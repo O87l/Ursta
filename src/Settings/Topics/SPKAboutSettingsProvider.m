@@ -59,7 +59,7 @@ static NSString *UrstaDisplayBundleID(void) {
                                    subtitle:SPKVersionString
                                        icon:[SPKAssetUtils urstaMarkIcon]],
             [SPKSetting staticCellWithTitle:SPKL(@"ABOUT_INFORMATION_INSTAGRAM_TITLE")
-                                   subtitle:[SPKUtils IGVersionString]
+                                   subtitle:([NSBundle.mainBundle objectForInfoDictionaryKey:@"UrstaBaseVersion"] ?: [SPKUtils IGVersionString])
                                        icon:SPKSettingsIcon(@"app")],
             [SPKSetting staticCellWithTitle:SPKL(@"ABOUT_INFORMATION_BUNDLE_ID_TITLE")
                                    subtitle:UrstaDisplayBundleID()

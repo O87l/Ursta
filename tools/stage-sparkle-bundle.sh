@@ -25,6 +25,7 @@ case "$MODE" in
         rm -rf "$DESTINATION"
         mkdir -p "$DESTINATION"
         cp "$ROOT_DIR/resources/Sparkle.bundle/Info.plist" "$DESTINATION/Info.plist"
+        cp "$ROOT_DIR/resources/Sparkle.bundle/reels-options-icon.png" "$DESTINATION/"
         for localization in "$ROOT_DIR"/resources/Sparkle.bundle/*.lproj; do
             cp -R "$localization" "$DESTINATION/"
         done

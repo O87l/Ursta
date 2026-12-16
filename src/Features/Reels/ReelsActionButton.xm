@@ -51,53 +51,6 @@ extern "C" void SPKUrstaTogglePiPFromReelsUFI(UIView *ufi);
 
 // MARK: - View hierarchy helpers
 
-// MARK: - Deterministic resolution from IGUnifiedVideoCollectionView (Layer 2)
-
-/// Walk up from `view` to find the paging collection view that holds all reel cells.
-static UICollectionView *SPKReelsFindPagingCollectionView(UIView *view) {
-    Class pagingClass = NSClassFromString(@"IGUnifiedVideoCollectionView");
-    if (!pagingClass)
-        return nil;
-    UIView *current = view.superview;
-    for (NSInteger depth = 0; current && depth < 30; depth++) {
-        if ([current isKindOfClass:pagingClass])
-            return (UICollectionView *)current;
-        current = current.superview;
-    }
-    return nil;
-}
-
-/// Given the paging collection view, find the currently visible reel cell
-/// using contentOffset + cell height. Returns a UICollectionViewCell that is
-/// an IGSundialViewerVideoCell, CarouselCell, or PhotoCell.
-static UICollectionViewCell *SPKReelsCurrentCellFromPagingView(UICollectionView *pagingView) {
-    if (!pagingView)
-        return nil;
-
-    CGFloat pageHeight = pagingView.bounds.size.height;
-    if (pageHeight <= 0)
-        return nil;
-
-    // Center-point heuristic: find the cell whose center is closest to the
-    // collection view's visible center.
-    CGFloat centerY = pagingView.contentOffset.y + pageHeight / 2.0;
-
-    NSArray<UICollectionViewCell *> *visibleCells = pagingView.visibleCells;
-    UICollectionViewCell *bestCell = nil;
-    CGFloat bestDistance = CGFLOAT_MAX;
-
-    for (UICollectionViewCell *cell in visibleCells) {
-        CGFloat cellCenterY = CGRectGetMidY(cell.frame);
-        CGFloat distance = ABS(cellCenterY - centerY);
-        if (distance < bestDistance) {
-            bestDistance = distance;
-            bestCell = cell;
-        }
-    }
-
-    return bestCell;
-}
-
 /// Read the media from a reel cell. IG 458 binary check (2026-12-15):
 /// `_mediaPassthrough` does NOT exist there -- the ivar is `_media` /
 /// `sundialMedia` (type IGMedia), and it may live on a superclass, which
@@ -320,23 +273,6 @@ static void SPKReelsCaptureMediaForCell(UICollectionViewCell *cell) {
         return;
     objc_setAssociatedObject(cell, kSPKReelsCapturedMediaKey, media,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    // Stash on the rail too: the button's context view is the UFI.
-    Class ufiClass = SPKReelsVerticalUFIClass();
-    if (!ufiClass)
-        return;
-    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:cell];
-    NSUInteger visited = 0;
-    while (queue.count > 0 && visited < 600) {
-        UIView *candidate = queue.firstObject;
-        [queue removeObjectAtIndex:0];
-        visited++;
-        if ([candidate isKindOfClass:ufiClass]) {
-            objc_setAssociatedObject(candidate, kSPKReelsCapturedMediaKey, media,
-                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            return;
-        }
-        [queue addObjectsFromArray:candidate.subviews];
-    }
 }
 
 static void SPKReelsClearCapturedMedia(id object) {
@@ -345,79 +281,27 @@ static void SPKReelsClearCapturedMedia(id object) {
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-/// Primary resolution: the UFI's OWN enclosing cell (per-button correct, timing-independent).
-/// Fallback: globally-centered cell via the paging collection view, then the delegate chain.
+// A rail inside a cell may only use that cell's current capture. A separate
+// overlay rail owns its own capture. Never scan the window on menu actions.
 static id SPKReelsMediaProvider(UIView *sourceView) {
-    // Prefer the live cell that owns this rail. A UFI can be reused before
-    // its next configure callback, so its captured association is only a
-    // fallback when the rail is detached from its original cell.
-    UICollectionViewCell *capturedCell = SPKReelsOwnEnclosingCell(sourceView);
-    if (capturedCell) {
-        id media = SPKReelsMediaFromCell(capturedCell);
-        if (media) {
-            objc_setAssociatedObject(capturedCell, kSPKReelsCapturedMediaKey, media,
-                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            return media; // carousel parent returned as-is; currentIndexResolver picks the child
-        }
-        id captured = objc_getAssociatedObject(capturedCell, kSPKReelsCapturedMediaKey);
-        if (captured)
-            return captured;
-    }
-    id captured = objc_getAssociatedObject(sourceView, kSPKReelsCapturedMediaKey);
-    if (captured)
-        return captured;
+    if (!sourceView) return nil;
+    UIView *owner = SPKReelsOwnEnclosingCell(sourceView) ?: sourceView;
+    return objc_getAssociatedObject(owner, kSPKReelsCapturedMediaKey);
+}
 
-    // --- FALLBACK: globally-centered cell via IGUnifiedVideoCollectionView ---
-    UICollectionView *pagingView = SPKReelsFindPagingCollectionView(sourceView);
-    if (!pagingView && sourceView.window) {
-        // The rail can be an overlay sibling of the paging view, not a
-        // descendant: search the window (bounded BFS) for it.
-        Class pagingClass = NSClassFromString(@"IGUnifiedVideoCollectionView");
-        if (pagingClass) {
-            NSMutableArray<UIView *> *queue =
-                [NSMutableArray arrayWithObject:sourceView.window];
-            NSUInteger visited = 0;
-            while (queue.count > 0 && visited < 4000 && !pagingView) {
-                UIView *candidate = queue.firstObject;
-                [queue removeObjectAtIndex:0];
-                visited++;
-                if ([candidate isKindOfClass:pagingClass]) {
-                    pagingView = (UICollectionView *)candidate;
-                    break;
-                }
-                [queue addObjectsFromArray:candidate.subviews];
-            }
-        }
+static void SPKReelsBindRail(UIView *ufi) {
+    UICollectionViewCell *cell = SPKReelsOwnEnclosingCell(ufi);
+    if (cell) {
+        SPKReelsCaptureMediaForCell(cell);
+        return;
     }
-    if (pagingView) {
-        UICollectionViewCell *currentCell = SPKReelsCurrentCellFromPagingView(pagingView);
-        if (currentCell) {
-            id media = SPKReelsMediaFromCell(currentCell);
-            if (media) {
-                return media;
-            }
-        }
-    }
-
-    // Last resort: delegate chain
-    id delegate = SPKObjectForSelector(sourceView, @"delegate");
-    id media = SPKObjectForSelector(delegate, @"media");
-    if (!media)
-        media = SPKKVCObject(delegate, @"media");
-    return media;
+    id media = SPKReelsMediaFromObjectGraph(ufi, 2);
+    if (media)
+        objc_setAssociatedObject(ufi, kSPKReelsCapturedMediaKey, media,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static id SPKReelsBulkMediaProvider(UIView *sourceView) {
-    UICollectionViewCell *ownCell = SPKReelsOwnEnclosingCell(sourceView);
-    if (ownCell) {
-        id media = SPKReelsMediaFromCell(ownCell);
-        Class carouselClass = NSClassFromString(@"IGSundialViewerCarouselCell");
-        if (media && carouselClass && [ownCell isKindOfClass:carouselClass]) {
-            NSArray *children = SPKReelsCarouselChildren(media);
-            if (children.count > 1)
-                return media;
-        }
-    }
     return SPKReelsMediaProvider(sourceView);
 }
 
@@ -453,7 +337,7 @@ static NSInteger SPKReelsCurrentIndexForContext(UIView *sourceView) {
     // PRIMARY: this UFI's own enclosing carousel cell.
     UICollectionViewCell *ownCell = SPKReelsOwnEnclosingCell(sourceView);
     if (ownCell) {
-        id parentMedia = SPKReelsMediaFromCell(ownCell);
+        id parentMedia = SPKReelsMediaProvider(sourceView);
         Class carouselClass = NSClassFromString(@"IGSundialViewerCarouselCell");
         if (carouselClass && [ownCell isKindOfClass:carouselClass] && parentMedia) {
             NSInteger carouselIndex = SPKReelsCarouselCurrentIndex(ownCell, parentMedia);
@@ -953,6 +837,8 @@ void SPKInstallReelsActionButton(UIView *ufi) {
 
     // Menu rebuilt only when the reel (or PiP pref) changes; layout
     // passes during scroll stay a frame compare.
+    // Some hosts attach the cell after configuration. Retry only until bound.
+    if (!SPKReelsMediaProvider(ufi)) SPKReelsBindRail(ufi);
     id media = SPKReelsMediaProvider(ufi);
     // UFI pointer included: on cell reuse the same media can return
     // with a new UFI, and the menu handlers capture the UFI weakly --
@@ -989,15 +875,9 @@ void SPKInstallReelsActionButton(UIView *ufi) {
           interactionCountProvider:(id)provider {
     %orig;
     UIView *ufi = (UIView *)self;
-    UICollectionViewCell *cell = SPKReelsOwnEnclosingCell(ufi);
-    if (cell) {
-        SPKReelsCaptureMediaForCell(cell);
-    } else {
-        id media = SPKReelsMediaFromObjectGraph(ufi, 2);
-        if (media)
-            objc_setAssociatedObject(ufi, kSPKReelsCapturedMediaKey, media,
-                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+    SPKReelsClearCapturedMedia(ufi);
+    SPKReelsClearCapturedMedia(SPKReelsOwnEnclosingCell(ufi));
+    SPKReelsBindRail(ufi);
 }
 - (void)layoutSubviews {
     %orig;
@@ -1015,6 +895,7 @@ void SPKInstallReelsActionButton(UIView *ufi) {
         SPKInstallReelsActionButton(ufi);
         SPKUrstaEnsureReelsRepostRail(ufi);
     } else {
+        SPKReelsClearCapturedMedia(ufi);
         // The button may be hosted in an ancestor (above-Like frame
         // outside the rail's bounds); don't leave it behind on reuse.
         SPKRemoveReelsActionButton(ufi);

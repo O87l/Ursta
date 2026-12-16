@@ -566,6 +566,8 @@ static NSString *UrstaThemeSurfaceForView(UIView *view) {
     // nothing, the child screen's does.
     for (UIViewController *c = vc; c; c = c.parentViewController) {
         NSString *name = NSStringFromClass([c class]);
+        if ([name containsString:@"ActivityFeed"]) return @"activity";
+        if ([name containsString:@"Comment"] && ![name containsString:@"Live"]) return @"comments";
         if ([name containsString:@"Direct"] || [name containsString:@"Thread"] ||
             [name containsString:@"Inbox"]) return @"messages";
         if ([name containsString:@"Clips"] || [name containsString:@"Reels"]) return @"reels";
@@ -2333,7 +2335,7 @@ static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
         SPKLog(@"UrstaTheme", @"Wallpaper apply: empty image, nothing written");
         return;
     }
-    dim = MIN(0.8, MAX(0.0, dim));
+    dim = MIN(0.9, MAX(0.0, dim));
     // Always redraw at scale 1 capped to 1600px: normalizes EXIF
     // orientation (a portrait pick must not come back rotated) and
     // guarantees a CGImage-backed bitmap JPEG encoding cannot fail on.
@@ -2454,8 +2456,8 @@ static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
     dim = dim > 1.0 ? dim / 100.0 : MAX(0.0, dim); // 0 means no dimming
     _dimSlider = [[UISlider alloc] init];
     _dimSlider.minimumValue = 0.0;
-    _dimSlider.maximumValue = 0.8;
-    _dimSlider.value = (float)MIN(dim, 0.8);
+    _dimSlider.maximumValue = 0.9;
+    _dimSlider.value = (float)MIN(dim, 0.9);
     [_dimSlider addTarget:self action:@selector(dimSliderChanged) forControlEvents:UIControlEventValueChanged];
     [self.view addSubview:_dimSlider];
     [self dimSliderChanged];
@@ -2481,6 +2483,7 @@ static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
 
 - (void)dimSliderChanged {
     _dimView.backgroundColor = [UIColor colorWithWhite:0 alpha:_dimSlider.value];
+    _dimLabel.text = [NSString stringWithFormat:@"%@ %.0f%%", SPKL(@"URSTA_THEME_BG_DIM_TITLE"), _dimSlider.value * 100.0];
 }
 
 - (void)applyTapped {
@@ -2538,16 +2541,11 @@ static void UrstaThemeApplyPickedWallpaper(UIImage *image, CGFloat dim) {
             [[UrstaWallpaperPreviewViewController alloc] init];
         preview.wallpaperImage = image;
         preview.modalPresentationStyle = UIModalPresentationFullScreen;
-        // Retry while the picker dismissal / settings transitions
-        // settle; if the preview truly cannot present, apply the pick
-        // directly with the current dim instead of losing it silently.
+        // Never commit a pick without explicit confirmation.
         UrstaThemePresentViewController(preview, 8,
             ^BOOL { return preview.urstaDidFinishHandling; },
             ^{
-                SPKLog(@"UrstaTheme", @"Wallpaper preview could not present; applying directly");
-                CGFloat dim = [SPKUtils getDoublePref:kUrstaThemeBackgroundDimKey];
-                dim = dim > 1.0 ? dim / 100.0 : MAX(0.0, dim);
-                UrstaThemeApplyPickedWallpaper(image, dim);
+                SPKLog(@"UrstaTheme", @"Preview unavailable; retaining current wallpaper");
             });
     });
 }
@@ -2709,6 +2707,7 @@ void UrstaThemeResetCustomColors(void) {
     for (NSString *key in @[@"ursta_theme_custom_top", @"ursta_theme_custom_mid",
                             @"ursta_theme_custom_bottom", @"ursta_theme_surface_feed",
                             @"ursta_theme_surface_profile", @"ursta_theme_surface_explore",
+                            @"ursta_theme_surface_activity", @"ursta_theme_surface_comments",
                             @"ursta_theme_surface_reels", @"ursta_theme_surface_messages"]) {
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:SPKEffectivePreferenceKey(key)];
     }
