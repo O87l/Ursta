@@ -3718,13 +3718,13 @@ void SPKApplyGlassButtonStyleWithIcon(UIButton *button, UIImage *icon) {
     CGFloat diameter = MAX(CGRectGetWidth(button.bounds), CGRectGetHeight(button.bounds));
     button.layer.cornerRadius = diameter > 1.0 ? diameter / 2.0 : 22.0;
     button.layer.borderWidth = 0.5;
-    button.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
+    button.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.55].CGColor;
     button.clipsToBounds = NO;
     button.tintColor = [UIColor whiteColor];
 
     if ([button isKindOfClass:[SPKChromeButton class]]) {
         SPKChromeButton *chromeButton = (SPKChromeButton *)button;
-        chromeButton.bubbleColor = [UIColor colorWithWhite:0.0 alpha:0.28];
+        chromeButton.bubbleColor = [UIColor colorWithWhite:0.0 alpha:0.45];
         if (!chromeButton.bubbleEffect)
             chromeButton.bubbleEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
         chromeButton.iconTint = [UIColor whiteColor];
@@ -3734,7 +3734,7 @@ void SPKApplyGlassButtonStyleWithIcon(UIButton *button, UIImage *icon) {
         chromeButton.iconView.contentMode = UIViewContentModeCenter;
     } else if ([button imageForState:UIControlStateNormal] != markImage) {
         [button setImage:markImage forState:UIControlStateNormal];
-        button.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.28];
+        button.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
     }
 }
 

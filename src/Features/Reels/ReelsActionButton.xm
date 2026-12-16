@@ -31,7 +31,7 @@ static const void *kSPKReelsActionButtonOwnerKey = &kSPKReelsActionButtonOwnerKe
 // to walk a hierarchy that may already be mid-reuse («الوسائط غير موجودة»).
 static const void *kSPKReelsCapturedMediaKey = &kSPKReelsCapturedMediaKey;
 static CGFloat const kSPKReelsActionButtonSize = 44.0;
-static CGFloat const kSPKReelsActionButtonGapAboveLike = 6.0;
+static CGFloat const kSPKReelsActionButtonGapAboveLike = 16.0;
 
 // Defined in HideRepostButton.xm: keeps the native repost icon visible or
 // injects our own when IG never created it (count-without-icon defect).

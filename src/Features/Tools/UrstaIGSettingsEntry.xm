@@ -136,24 +136,23 @@ static UIButton *UrstaMakeIGSettingsEntryButton(void) {
 
     UIColor *background = [SPKUtils SPKColor_InstagramPrimaryText];
     UIColor *foreground = [SPKUtils SPKColor_InstagramBackground];
-    UIImage *icon = [UIImage systemImageNamed:@"gearshape.fill"];
+    // Text only, no icon (user spec 2026-12-16).
 
     if (@available(iOS 15.0, *)) {
         UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
         config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
         config.baseBackgroundColor = background;
         config.baseForegroundColor = foreground;
-        config.image = icon;
-        config.imagePadding = 0.0;
-        config.contentInsets = NSDirectionalEdgeInsetsMake(10.0, 10.0, 10.0, 10.0);
+        config.title = @"Ursta";
+        config.contentInsets = NSDirectionalEdgeInsetsMake(10.0, 16.0, 10.0, 16.0);
         button.configuration = config;
     } else {
         button.backgroundColor = background;
         button.layer.cornerRadius = 22.0;
         button.tintColor = foreground;
         [button setTitleColor:foreground forState:UIControlStateNormal];
-        [button setImage:icon forState:UIControlStateNormal];
-        button.contentEdgeInsets = UIEdgeInsetsMake(10.0, 10.0, 10.0, 10.0);
+        [button setTitle:@"Ursta" forState:UIControlStateNormal];
+        button.contentEdgeInsets = UIEdgeInsetsMake(10.0, 16.0, 10.0, 16.0);
         
     }
     button.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
@@ -168,7 +167,6 @@ static UIButton *UrstaMakeIGSettingsEntryButton(void) {
     // view, so re-adding them on every re-attach would stack duplicates.
     [NSLayoutConstraint activateConstraints:@[
         [button.heightAnchor constraintEqualToConstant:44.0],
-        [button.widthAnchor constraintEqualToConstant:44.0],
     ]];
     return button;
 }
