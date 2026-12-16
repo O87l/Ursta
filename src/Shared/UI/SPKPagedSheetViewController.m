@@ -39,6 +39,13 @@
         self.clipsToBounds = NO;
 
         _glowView = [[UIView alloc] initWithFrame:self.bounds];
+        // Fallback brand background: if IG's gradient image does not
+        // resolve (re-signed builds), the white cuneiform mark sat on
+        // the near-white grouped background -- white on white, seen
+        // faint on the welcome screen 2026-12-15. The image view
+        // covers this when it loads.
+        _glowView.backgroundColor =
+            [UIColor colorWithRed:0.51 green:0.23 blue:0.71 alpha:1.0];
         _glowView.layer.cornerRadius = 26.0;
         _glowView.layer.cornerCurve = kCACornerCurveContinuous;
         _glowView.clipsToBounds = YES;

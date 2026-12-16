@@ -212,7 +212,7 @@ static id SPKReelsMediaFromCell(UICollectionViewCell *cell) {
     }
 
     // Last resort: the playing video's own URL.
-    return SPKReelsPlayerURLFromLayer(cell.layer, 6);
+    return SPKReelsPlayerURLFromLayer(cell.layer, 12);
 }
 
 // MARK: - Carousel helpers
@@ -313,6 +313,26 @@ static id SPKReelsMediaProvider(UIView *sourceView) {
 
     // --- FALLBACK: globally-centered cell via IGUnifiedVideoCollectionView ---
     UICollectionView *pagingView = SPKReelsFindPagingCollectionView(sourceView);
+    if (!pagingView && sourceView.window) {
+        // The rail can be an overlay sibling of the paging view, not a
+        // descendant: search the window (bounded BFS) for it.
+        Class pagingClass = NSClassFromString(@"IGUnifiedVideoCollectionView");
+        if (pagingClass) {
+            NSMutableArray<UIView *> *queue =
+                [NSMutableArray arrayWithObject:sourceView.window];
+            NSUInteger visited = 0;
+            while (queue.count > 0 && visited < 4000 && !pagingView) {
+                UIView *candidate = queue.firstObject;
+                [queue removeObjectAtIndex:0];
+                visited++;
+                if ([candidate isKindOfClass:pagingClass]) {
+                    pagingView = (UICollectionView *)candidate;
+                    break;
+                }
+                [queue addObjectsFromArray:candidate.subviews];
+            }
+        }
+    }
     if (pagingView) {
         UICollectionViewCell *currentCell = SPKReelsCurrentCellFromPagingView(pagingView);
         if (currentCell) {

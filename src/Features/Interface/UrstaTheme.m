@@ -1047,6 +1047,19 @@ static void UrstaThemeApplyKeyboardAppearanceToView(UIView *view) {
     else if ([view isKindOfClass:[UISearchBar class]])
         ((UISearchBar *)view).keyboardAppearance = UrstaThemeCachedKeyboardAppearance;
 }
+// Feed top header: full-width visual-effect bar pinned near the top.
+// Its material renders ABOVE backgroundColor, so painting alone left
+// the black strip ابو العبد reported; PaintView must drop the effect
+// (recorded, restored in RemovePaint) like profile cards.
+static BOOL UrstaThemeViewIsTopHeaderEffect(UIView *view) {
+    UIWindow *window = view.window;
+    if (!window || ![view isKindOfClass:[UIVisualEffectView class]])
+        return NO;
+    return view.bounds.size.width >= window.bounds.size.width * 0.85 &&
+           view.bounds.size.height >= 36.0 &&
+           view.bounds.size.height <= 140.0 &&
+           [view convertPoint:CGPointZero toView:window].y <= 140.0;
+}
 static void UrstaThemePaintView(UIView *view, UIColor *color){
     UrstaThemeApplyKeyboardAppearanceToView(view);
     NSMutableDictionary *state=UrstaThemeStateForView(view,YES);
@@ -1087,7 +1100,8 @@ static void UrstaThemePaintView(UIView *view, UIColor *color){
     // (original recorded, restored in RemovePaint); the translucent /
     // theme backgroundColor above becomes the card surface.
     if([view isKindOfClass:[UIVisualEffectView class]] &&
-       UrstaThemeViewIsProfileCardOrButton(view)){
+       (UrstaThemeViewIsProfileCardOrButton(view) ||
+        UrstaThemeViewIsTopHeaderEffect(view))){
         UIVisualEffectView *effectView=(UIVisualEffectView *)view;
         if(effectView.effect && !state[kUrstaThemePaintEffectOriginal])
             state[kUrstaThemePaintEffectOriginal]=effectView.effect;
@@ -1200,7 +1214,7 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
     // feed posts (ابو العبد 2026-12-15 screenshot): height gate must not
     // exclude them. Narrow thin views stay excluded (hairlines/dividers
     // inside content keep their color).
-    BOOL thinFullWidthStrip = width >= windowWidth * 0.85 && height >= 2.0;
+    BOOL thinFullWidthStrip = width >= windowWidth * 0.85 && height >= 0.5;
     if (width < windowWidth * 0.08 || (height < 8.0 && !thinFullWidthStrip))
         return NO;
     // Feed top header (Instagram wordmark bar) is a full-width visual
@@ -1255,8 +1269,12 @@ static BOOL UrstaThemeViewIsBackdropCandidate(UIView *view) {
         if (strncmp(ancestorName, "SPK", 3) == 0 ||
             strncmp(ancestorName, "Ursta", 5) == 0 ||
             strstr(ancestorName, "Button") != NULL) return NO;
-        if ([ancestor isKindOfClass:[UIImageView class]] ||
-            [ancestor isKindOfClass:[UIVisualEffectView class]]) return NO;
+        if ([ancestor isKindOfClass:[UIImageView class]]) return NO;
+        // A neutral full-width strip inside an effect view (the feed
+        // header's inner black band / post separator under a blur) is
+        // still a backdrop; narrow content inside blur stays untouched.
+        if ([ancestor isKindOfClass:[UIVisualEffectView class]] &&
+            width < windowWidth * 0.85) return NO;
         if ([ancestor isKindOfClass:[UIControl class]]) {
             BOOL trackLike =
                 ([ancestor isKindOfClass:[UISegmentedControl class]] ||

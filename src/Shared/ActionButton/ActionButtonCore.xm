@@ -1615,7 +1615,14 @@ static SPKResolvedMediaEntry *SPKEntryFromMediaObject(id mediaObject) {
         SPKResolvedMediaEntry *entry = [[SPKResolvedMediaEntry alloc] init];
         entry.mediaObject = mediaObject;
         entry.metadataObject = mediaObject;
-        if (SPKIsVideoExtension(directURL.pathExtension)) {
+        // IG CDN video URLs are often extensionless (the reels
+        // AVPlayerLayer fallback returns one); /v/t50. is IG's video
+        // path family (photos are /v/t51.), and .mp4 may sit before
+        // the query. Without this a reel downloaded as a "photo".
+        NSString *urlString = directURL.absoluteString ?: @"";
+        if (SPKIsVideoExtension(directURL.pathExtension) ||
+            [urlString containsString:@"/v/t50."] ||
+            [urlString containsString:@".mp4"]) {
             entry.videoURL = directURL;
         } else {
             entry.photoURL = directURL;
