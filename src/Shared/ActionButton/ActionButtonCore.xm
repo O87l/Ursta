@@ -3707,9 +3707,13 @@ void SPKApplyButtonStyle(UIButton *button, SPKActionButtonSource source) {
 // glyph back. Idempotent and cheap: the blur effect view is created once
 // by SPKChromeButton and the mark image is cached in SPKAssetUtils.
 void SPKApplyGlassDownloadButtonStyle(UIButton *button) {
+    SPKApplyGlassButtonStyleWithIcon(button, [SPKAssetUtils urstaMarkIcon]);
+}
+
+void SPKApplyGlassButtonStyleWithIcon(UIButton *button, UIImage *icon) {
     if (!button)
         return;
-    UIImage *markImage = [SPKAssetUtils urstaMarkIcon];
+    UIImage *markImage = icon ?: [SPKAssetUtils urstaMarkIcon];
 
     CGFloat diameter = MAX(CGRectGetWidth(button.bounds), CGRectGetHeight(button.bounds));
     button.layer.cornerRadius = diameter > 1.0 ? diameter / 2.0 : 22.0;

@@ -1963,6 +1963,98 @@ static void UrstaThemeSwizzle(Class cls, SEL selector, IMP replacement,
     }
 }
 
+
+// MARK: - Semantic color layer (RyukGram analysis 2026-12-16)
+//
+// RyukGram themes at IG's color source instead of painting views, which
+// is why its gradient reaches headers/separators our paint walk misses
+// (black strips). First step here: swizzle UIKit's semantic color
+// factories so any surface IG colors from them inherits the theme.
+// Strictly gated: theme enabled + paint on + no wallpaper (wallpaper
+// mode clears surfaces onto the image instead). Originals always kept
+// and returned whenever the gate is off, so turning the theme off
+// restores stock colors for every future lookup. The positioned paint
+// walk stays: it alone knows each surface's Y in the divided gradient.
+typedef UIColor *(*UrstaThemeColorIMP)(id, SEL);
+static BOOL UrstaThemeSemanticActive(void) {
+    return UrstaThemeEnabledCached && UrstaThemeCachedPaintOn &&
+           !UrstaThemeWallpaperActive();
+}
+static UIColor *UrstaThemeSemanticBackground(CGFloat t, CGFloat scale) {
+    UIColor *base = UrstaThemeSampleGradientColor(
+        UrstaThemeGradientColorsForView(nil), t);
+    if (!base)
+        return nil;
+    return scale == 1.0 ? base : UrstaThemeScaledColor(base, scale);
+}
+#define URSTA_SEMANTIC_COLOR(NAME, EXPR)                                       \
+    static UrstaThemeColorIMP UrstaThemeOriginal_##NAME;                       \
+    static UIColor *UrstaThemeSemantic_##NAME(id self, SEL _cmd) {             \
+        if (UrstaThemeSemanticActive()) {                                      \
+            UIColor *color = (EXPR);                                           \
+            if (color)                                                         \
+                return color;                                                  \
+        }                                                                      \
+        return UrstaThemeOriginal_##NAME(self, _cmd);                          \
+    }
+URSTA_SEMANTIC_COLOR(systemBackgroundColor,
+                     UrstaThemeSemanticBackground(0.42, 1.0))
+URSTA_SEMANTIC_COLOR(secondarySystemBackgroundColor,
+                     UrstaThemeSemanticBackground(0.42, 1.18))
+URSTA_SEMANTIC_COLOR(tertiarySystemBackgroundColor,
+                     UrstaThemeSemanticBackground(0.42, 1.36))
+URSTA_SEMANTIC_COLOR(systemGroupedBackgroundColor,
+                     UrstaThemeSemanticBackground(0.30, 1.0))
+URSTA_SEMANTIC_COLOR(secondarySystemGroupedBackgroundColor,
+                     UrstaThemeSemanticBackground(0.42, 1.18))
+URSTA_SEMANTIC_COLOR(tertiarySystemGroupedBackgroundColor,
+                     UrstaThemeSemanticBackground(0.42, 1.36))
+URSTA_SEMANTIC_COLOR(separatorColor,
+                     [UIColor colorWithWhite:1.0 alpha:0.18])
+URSTA_SEMANTIC_COLOR(opaqueSeparatorColor,
+                     UrstaThemeSemanticBackground(0.42, 1.45))
+URSTA_SEMANTIC_COLOR(labelColor, [UIColor whiteColor])
+URSTA_SEMANTIC_COLOR(secondaryLabelColor,
+                     [UIColor colorWithWhite:1.0 alpha:0.72])
+URSTA_SEMANTIC_COLOR(tertiaryLabelColor,
+                     [UIColor colorWithWhite:1.0 alpha:0.48])
+#undef URSTA_SEMANTIC_COLOR
+
+static void UrstaThemeSwizzleClassMethod(Class cls, SEL selector,
+                                         IMP replacement, IMP *original) {
+    Method method = cls ? class_getClassMethod(cls, selector) : NULL;
+    if (!method)
+        return;
+    Class meta = object_getClass(cls);
+    const char *types = method_getTypeEncoding(method);
+    IMP originalIMP = method_getImplementation(method);
+    if (class_addMethod(meta, selector, replacement, types)) {
+        *original = originalIMP;
+    } else {
+        *original = method_setImplementation(method, replacement);
+    }
+}
+
+static void UrstaThemeInstallSemanticColorHooks(void) {
+#define URSTA_INSTALL_SEMANTIC(NAME)                                           \
+    UrstaThemeSwizzleClassMethod(                                              \
+        [UIColor class], @selector(NAME),                                      \
+        (IMP)UrstaThemeSemantic_##NAME,                                        \
+        (IMP *)&UrstaThemeOriginal_##NAME)
+    URSTA_INSTALL_SEMANTIC(systemBackgroundColor);
+    URSTA_INSTALL_SEMANTIC(secondarySystemBackgroundColor);
+    URSTA_INSTALL_SEMANTIC(tertiarySystemBackgroundColor);
+    URSTA_INSTALL_SEMANTIC(systemGroupedBackgroundColor);
+    URSTA_INSTALL_SEMANTIC(secondarySystemGroupedBackgroundColor);
+    URSTA_INSTALL_SEMANTIC(tertiarySystemGroupedBackgroundColor);
+    URSTA_INSTALL_SEMANTIC(separatorColor);
+    URSTA_INSTALL_SEMANTIC(opaqueSeparatorColor);
+    URSTA_INSTALL_SEMANTIC(labelColor);
+    URSTA_INSTALL_SEMANTIC(secondaryLabelColor);
+    URSTA_INSTALL_SEMANTIC(tertiaryLabelColor);
+#undef URSTA_INSTALL_SEMANTIC
+}
+
 typedef void (*UrstaThemeAppearIMP)(id, SEL, BOOL);
 static UrstaThemeAppearIMP UrstaThemeOriginalViewWillAppear;
 static void UrstaThemeViewWillAppear(UIViewController *vc, SEL _cmd, BOOL animated){
@@ -2011,6 +2103,7 @@ static void UrstaThemeSetBackgroundColor(UIView *view, SEL _cmd, UIColor *color)
 }
 
 static void UrstaThemeInstallNavigationHooks(void) {
+    UrstaThemeInstallSemanticColorHooks();
     UrstaThemeSwizzle([UIView class], @selector(setBackgroundColor:),
                       (IMP)UrstaThemeSetBackgroundColor,
                       (IMP *)&UrstaThemeOriginalSetBackgroundColor);

@@ -23,6 +23,13 @@ typedef NS_ENUM(NSInteger, SPKResolvedImageSource) {
 // no star/sparkle, no Malwiya. 24pt canvas, AlwaysTemplate (white, tintable).
 + (UIImage *)urstaMarkIcon;
 
+// Reels options glyph (ابو العبد, 2026-12-16): Flaticon "menu" icon
+// (flaticon.com/free-icon/menu_12786872, attribution in About), shipped in
+// Sparkle.bundle as a black-on-transparent PNG; returned AlwaysTemplate so
+// the rail tints it white. Falls back to urstaMarkIcon if the resource is
+// missing (e.g. a bundle staged before this asset existed).
++ (UIImage *)reelsOptionsIcon;
+
 + (nullable UIImage *)instagramIconNamed:(NSString *)name;
 + (nullable UIImage *)instagramIconNamed:(NSString *)name pointSize:(CGFloat)pointSize;
 + (nullable UIImage *)instagramIconNamed:(NSString *)name pointSize:(CGFloat)pointSize renderingMode:(UIImageRenderingMode)renderingMode;

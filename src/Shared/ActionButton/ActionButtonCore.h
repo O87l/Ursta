@@ -90,6 +90,8 @@ void SPKApplyButtonStyle(UIButton *button, SPKActionButtonSource source);
 // Glass circle + white cuneiform clipboard Ursta mark (ابو العبد: one mark everywhere).
 // Call after SPKConfigureActionButton/SPKApplyButtonStyle; idempotent.
 void SPKApplyGlassDownloadButtonStyle(UIButton *button);
+// Same glass circle with a caller-chosen glyph (reels options icon).
+void SPKApplyGlassButtonStyleWithIcon(UIButton *button, UIImage *icon);
 BOOL SPKIsDirectVisualViewerAncestor(UIView *view);
 void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context);
 SPKActionButtonContext *SPKActionButtonContextFromButton(UIButton *button);

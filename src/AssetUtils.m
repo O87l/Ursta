@@ -1,4 +1,5 @@
 #import "AssetUtils.h"
+#import "Shared/SPKResourceBundle.h"
 
 #import <math.h>
 
@@ -620,6 +621,22 @@ static UIImage *SPKAssetLookupInstagramIcon(NSString *name, CGFloat pointSize, S
         cached = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     });
     return cached;
+}
+
++ (UIImage *)reelsOptionsIcon {
+    static UIImage *cached = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSString *path = SPKResourcePath(@"reels-options-icon.png");
+        UIImage *image = path.length ? [UIImage imageWithContentsOfFile:path] : nil;
+        if (image) {
+            // 144px source shown at 26pt on the rail; template so the
+            // black glyph takes the button's white tint.
+            image = SPKAssetScaleImage(image, 26.0);
+            cached = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+        }
+    });
+    return cached ?: [self urstaMarkIcon];
 }
 
 + (UIImage *)instagramIconNamed:(NSString *)name {

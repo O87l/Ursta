@@ -2,6 +2,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
+#import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
 #import "../../Shared/ActionButton/ActionButtonCore.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
@@ -25,6 +26,10 @@ static NSInteger const kSPKReelsActionButtonTag = 921342;
 static const void *kSPKReelsActionButtonAssocKey = &kSPKReelsActionButtonAssocKey;
 static const void *kSPKReelsActionButtonMenuSignatureKey = &kSPKReelsActionButtonMenuSignatureKey;
 static const void *kSPKReelsActionButtonOwnerKey = &kSPKReelsActionButtonOwnerKey;
+// Capture-at-configure (RyukGram analysis 2026-12-16): media stashed on the
+// cell + its UFI when IG configures them, so tap-time resolution never has
+// to walk a hierarchy that may already be mid-reuse («الوسائط غير موجودة»).
+static const void *kSPKReelsCapturedMediaKey = &kSPKReelsCapturedMediaKey;
 static CGFloat const kSPKReelsActionButtonSize = 44.0;
 static CGFloat const kSPKReelsActionButtonGapAboveLike = 6.0;
 
@@ -299,9 +304,53 @@ static UICollectionViewCell *SPKReelsOwnEnclosingCell(UIView *view) {
     return genericCell;
 }
 
+
+static void SPKReelsCaptureMediaForCell(UICollectionViewCell *cell) {
+    if (!cell)
+        return;
+    id media = SPKReelsMediaFromCell(cell);
+    if (!media)
+        return;
+    objc_setAssociatedObject(cell, kSPKReelsCapturedMediaKey, media,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // Stash on the rail too: the button's context view is the UFI.
+    Class ufiClass = SPKReelsVerticalUFIClass();
+    if (!ufiClass)
+        return;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:cell];
+    NSUInteger visited = 0;
+    while (queue.count > 0 && visited < 600) {
+        UIView *candidate = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        visited++;
+        if ([candidate isKindOfClass:ufiClass]) {
+            objc_setAssociatedObject(candidate, kSPKReelsCapturedMediaKey, media,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            return;
+        }
+        [queue addObjectsFromArray:candidate.subviews];
+    }
+}
+
+static void SPKReelsClearCapturedMedia(id object) {
+    if (object)
+        objc_setAssociatedObject(object, kSPKReelsCapturedMediaKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 /// Primary resolution: the UFI's OWN enclosing cell (per-button correct, timing-independent).
 /// Fallback: globally-centered cell via the paging collection view, then the delegate chain.
 static id SPKReelsMediaProvider(UIView *sourceView) {
+    // --- CAPTURED at configure time (cell/UFI hooks below) ---
+    id captured = objc_getAssociatedObject(sourceView, kSPKReelsCapturedMediaKey);
+    if (captured)
+        return captured;
+    UICollectionViewCell *capturedCell = SPKReelsOwnEnclosingCell(sourceView);
+    captured = capturedCell
+        ? objc_getAssociatedObject(capturedCell, kSPKReelsCapturedMediaKey) : nil;
+    if (captured)
+        return captured;
+
     // --- PRIMARY: resolve THIS UFI's own enclosing cell ---
     UICollectionViewCell *ownCell = SPKReelsOwnEnclosingCell(sourceView);
     if (ownCell) {
@@ -881,12 +930,29 @@ void SPKInstallReelsActionButton(UIView *ufi) {
         objc_setAssociatedObject(button, kSPKReelsActionButtonMenuSignatureKey, signature,
                                  OBJC_ASSOCIATION_COPY_NONATOMIC);
     }
-    SPKApplyGlassDownloadButtonStyle(button);
+    SPKApplyGlassButtonStyleWithIcon(button, [SPKAssetUtils reelsOptionsIcon]);
 }
 
 %group SPKReelsActionButtonHooks
 
 %hook IGSundialViewerVerticalUFI
+// Verified in IG 458 binary strings (2026-12-16). IG calls this when it
+// (re)configures the rail for a reel: capture that reel's media now,
+// while the enclosing cell still holds it.
+- (void)updateUFIWithButtonsConfig:(id)config
+          interactionCountProvider:(id)provider {
+    %orig;
+    UIView *ufi = (UIView *)self;
+    UICollectionViewCell *cell = SPKReelsOwnEnclosingCell(ufi);
+    if (cell) {
+        SPKReelsCaptureMediaForCell(cell);
+    } else {
+        id media = SPKReelsMediaFromObjectGraph(ufi, 2);
+        if (media)
+            objc_setAssociatedObject(ufi, kSPKReelsCapturedMediaKey, media,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
 - (void)layoutSubviews {
     %orig;
     SPK_PERF_SCOPE(@"ReelsActionButton.layoutSubviews");
@@ -910,6 +976,56 @@ void SPKInstallReelsActionButton(UIView *ufi) {
 }
 %end
 
+%end
+
+
+// Cell capture: layout/window-entry is the configure-adjacent moment the
+// media ivar is populated; prepareForReuse clears the stash so a reused
+// cell can never serve the previous reel. Class names verified in the
+// IG 458 binary (2026-12-16); each group binds only if its class exists.
+%group SPKReelsVideoCellCaptureHooks
+%hook IGSundialViewerVideoCell
+- (void)layoutSubviews {
+    %orig;
+    UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    if (!objc_getAssociatedObject(cell, kSPKReelsCapturedMediaKey))
+        SPKReelsCaptureMediaForCell(cell);
+}
+- (void)prepareForReuse {
+    %orig;
+    SPKReelsClearCapturedMedia(self);
+}
+%end
+%end
+
+%group SPKReelsPhotoCellCaptureHooks
+%hook IGSundialViewerPhotoCell
+- (void)layoutSubviews {
+    %orig;
+    UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    if (!objc_getAssociatedObject(cell, kSPKReelsCapturedMediaKey))
+        SPKReelsCaptureMediaForCell(cell);
+}
+- (void)prepareForReuse {
+    %orig;
+    SPKReelsClearCapturedMedia(self);
+}
+%end
+%end
+
+%group SPKReelsCarouselCellCaptureHooks
+%hook IGSundialViewerCarouselCell
+- (void)layoutSubviews {
+    %orig;
+    UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    if (!objc_getAssociatedObject(cell, kSPKReelsCapturedMediaKey))
+        SPKReelsCaptureMediaForCell(cell);
+}
+- (void)prepareForReuse {
+    %orig;
+    SPKReelsClearCapturedMedia(self);
+}
+%end
 %end
 
 // Belt-and-braces rail scan: if the UFI class was not registered when the
@@ -964,6 +1080,18 @@ extern "C" void SPKInstallReelsActionButtonHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKReelsActionButtonHooks, IGSundialViewerVerticalUFI = ufiClass);
+        Class videoCell = NSClassFromString(@"IGSundialViewerVideoCell");
+        if (videoCell)
+            %init(SPKReelsVideoCellCaptureHooks,
+                  IGSundialViewerVideoCell = videoCell);
+        Class photoCell = NSClassFromString(@"IGSundialViewerPhotoCell");
+        if (photoCell)
+            %init(SPKReelsPhotoCellCaptureHooks,
+                  IGSundialViewerPhotoCell = photoCell);
+        Class carouselCell = NSClassFromString(@"IGSundialViewerCarouselCell");
+        if (carouselCell)
+            %init(SPKReelsCarouselCellCaptureHooks,
+                  IGSundialViewerCarouselCell = carouselCell);
     });
 }
 

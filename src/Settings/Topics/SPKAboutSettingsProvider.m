@@ -69,7 +69,13 @@ static NSString *UrstaDisplayBundleID(void) {
         SPKTopicSection(@"", @[
             [SPKSetting staticCellWithTitle:@"GPL-3.0" // SPK_I18N_IGNORE: license name
                                    subtitle:@"Based on Sparkle (GPL-3.0)" // SPK_I18N_IGNORE: license attribution
-                                       icon:SPKSettingsIcon(@"info")]
+                                       icon:SPKSettingsIcon(@"info")],
+            // Flaticon free license requires attribution for the reels
+            // options glyph ابو العبد chose (2026-12-16).
+            [SPKSetting linkCellWithTitle:@"Flaticon" // SPK_I18N_IGNORE: attribution name
+                                 subtitle:@"Reels options icon — flaticon.com" // SPK_I18N_IGNORE: attribution
+                                       icon:[SPKAssetUtils reelsOptionsIcon]
+                                      url:@"https://www.flaticon.com/free-icon/menu_12786872"]
         ],
                         nil)
     ]);
