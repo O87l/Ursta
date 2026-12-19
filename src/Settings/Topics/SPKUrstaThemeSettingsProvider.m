@@ -12,11 +12,11 @@
 #import "SPKInterfaceSettingsProvider.h"
 
 // Dedicated Ursta Theme page, RyukGram-style layout (clean-room): live
-// preview strip of five mini screens, appearance segmented control, color
-// circles + custom, preset cards, then Day & Night / Per Screen / Tab Bar /
+// preview strip, appearance controls, one preset picker,
+// then Day & Night / Per Screen / Tab Bar /
 // Keyboard / Fonts / Reset rows. All actions drive the existing engine
 // (presets, custom designer, per-page colors, wallpaper). Off by default;
-// picking a preset/circle/wallpaper turns the theme on so it shows at once.
+// picking a preset/color/wallpaper turns the theme on so it shows at once.
 
 static void SPKUrstaThemeNotify(void) {
     [[NSNotificationCenter defaultCenter] postNotificationName:UrstaThemeDidChangeNotification object:nil];
@@ -24,11 +24,12 @@ static void SPKUrstaThemeNotify(void) {
 
 static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     NSString *selected = UrstaThemeSelectedPresetID();
-    for (NSDictionary *info in UrstaThemePresetInfos()) {
+    NSArray<NSDictionary *> *infos = UrstaThemePresetInfos();
+    for (NSDictionary *info in infos) {
         if ([info[@"identifier"] isEqualToString:selected])
             return info;
     }
-    return UrstaThemePresetInfos().firstObject;
+    return infos.firstObject;
 }
 
 @interface SPKUrstaThemePageViewController : UIViewController
@@ -94,15 +95,15 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
 
 // One mini phone in the preview strip: selected gradient (or wallpaper),
 // skeleton bars and a tab pill, labelled under it.
-- (UIView *)previewMiniScreen:(NSString *)label {
-    NSDictionary *info = SPKUrstaThemeSelectedInfo();
+- (UIView *)previewMiniScreen:(NSString *)label info:(NSDictionary *)info wallpaper:(UIImage *)wallpaper {
     UIView *phone = [UIView new];
     phone.layer.cornerRadius = 14;
     phone.clipsToBounds = YES;
     [phone.widthAnchor constraintEqualToConstant:62].active = YES;
     [phone.heightAnchor constraintEqualToConstant:112].active = YES;
-    UIImage *wallpaper = UrstaThemeBackgroundImageThumbnail();
-    if (wallpaper) {
+    if (!info) {
+        phone.backgroundColor = UIColor.systemBackgroundColor;
+    } else if (wallpaper) {
         UIImageView *image = [[UIImageView alloc] initWithImage:wallpaper];
         image.contentMode = UIViewContentModeScaleAspectFill;
         image.frame = CGRectMake(0, 0, 62, 112);
@@ -113,14 +114,15 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
         gradient.colors = @[ (id)[info[@"top"] CGColor], (id)[info[@"mid"] CGColor], (id)[info[@"bottom"] CGColor] ];
         [phone.layer addSublayer:gradient];
     }
+    UIColor *previewForeground = info ? UIColor.whiteColor : UIColor.labelColor;
     for (NSInteger i = 0; i < 3; i++) {
         UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(8, 16 + i * 22, 46 - i * 10, 7)];
-        bar.backgroundColor = [UIColor.whiteColor colorWithAlphaComponent:0.75];
+        bar.backgroundColor = [previewForeground colorWithAlphaComponent:0.75];
         bar.layer.cornerRadius = 3.5;
         [phone addSubview:bar];
     }
     UIView *pill = [[UIView alloc] initWithFrame:CGRectMake(8, 92, 46, 12)];
-    pill.backgroundColor = [UIColor.whiteColor colorWithAlphaComponent:0.35];
+    pill.backgroundColor = [previewForeground colorWithAlphaComponent:0.35];
     pill.layer.cornerRadius = 6;
     [phone addSubview:pill];
 
@@ -154,15 +156,17 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
         [_stack removeArrangedSubview:view];
         [view removeFromSuperview];
     }
-    NSDictionary *selected = SPKUrstaThemeSelectedInfo();
+    BOOL themeEnabled = [SPKUtils getBoolPref:kUrstaThemeEnabledKey];
+    NSDictionary *selected = themeEnabled ? SPKUrstaThemeSelectedInfo() : nil;
+    UIImage *wallpaper = themeEnabled ? UrstaThemeBackgroundImageThumbnail() : nil;
 
     // Live preview strip.
     UIStackView *strip = [[UIStackView alloc] initWithArrangedSubviews:@[
-        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_HOME")],
-        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_EXPLORE")],
-        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_MESSAGES")],
-        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_ACTIVITY")],
-        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_PROFILE")],
+        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_HOME") info:selected wallpaper:wallpaper],
+        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_EXPLORE") info:selected wallpaper:wallpaper],
+        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_MESSAGES") info:selected wallpaper:wallpaper],
+        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_ACTIVITY") info:selected wallpaper:wallpaper],
+        [self previewMiniScreen:SPKL(@"URSTA_THEME_PREVIEW_PROFILE") info:selected wallpaper:wallpaper],
     ]];
     strip.axis = UILayoutConstraintAxisHorizontal;
     strip.distribution = UIStackViewDistributionEqualSpacing;
@@ -175,7 +179,7 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     appearance.selectedSegmentIndex = [appearancePref isEqualToString:@"light"] ? 1 : ([appearancePref isEqualToString:@"dark"] ? 2 : 0);
     [appearance addTarget:self action:@selector(appearanceChanged:) forControlEvents:UIControlEventValueChanged];
     UISwitch *master = [UISwitch new];
-    master.on = [SPKUtils getBoolPref:kUrstaThemeEnabledKey];
+    master.on = themeEnabled;
     [master addTarget:self action:@selector(masterChanged:) forControlEvents:UIControlEventValueChanged];
     UILabel *masterLabel = [UILabel new];
     masterLabel.text = SPKL(@"URSTA_THEME_TITLE");
@@ -186,44 +190,18 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     [_stack addArrangedSubview:[self headerLabel:SPKL(@"URSTA_THEME_PAGE_APPEARANCE")]];
     [_stack addArrangedSubview:[self cardWithSubviews:@[ appearance, masterRow ]]];
 
-    // Color circles + custom.
-    NSMutableArray<UIView *> *circleRows = [NSMutableArray array];
-    NSMutableArray<UIButton *> *circles = [NSMutableArray array];
-    for (NSDictionary *info in UrstaThemePresetInfos()) {
-        if ([info[@"identifier"] isEqualToString:@"custom"])
-            continue;
-        UIButton *circle = [UIButton buttonWithType:UIButtonTypeCustom];
-        circle.backgroundColor = info[@"primary"];
-        circle.layer.cornerRadius = 21;
-        [circle.widthAnchor constraintEqualToConstant:42].active = YES;
-        [circle.heightAnchor constraintEqualToConstant:42].active = YES;
-        if ([info[@"identifier"] isEqualToString:selected[@"identifier"]]) {
-            circle.layer.borderWidth = 3;
-            circle.layer.borderColor = UIColor.whiteColor.CGColor;
-            [circle setImage:[UIImage systemImageNamed:@"checkmark"] forState:UIControlStateNormal];
-            circle.tintColor = UIColor.whiteColor;
-        }
-        circle.accessibilityIdentifier = info[@"identifier"];
-        [circle addTarget:self action:@selector(circleTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [circles addObject:circle];
-    }
-    UIButton *custom = [UIButton buttonWithType:UIButtonTypeCustom];
-    custom.backgroundColor = [SPKUtils SPKColor_InstagramTertiaryBackground];
-    custom.layer.cornerRadius = 21;
-    [custom.widthAnchor constraintEqualToConstant:42].active = YES;
-    [custom.heightAnchor constraintEqualToConstant:42].active = YES;
-    [custom setImage:[UIImage systemImageNamed:@"plus"] forState:UIControlStateNormal];
-    custom.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-    [custom addTarget:self action:@selector(customTapped) forControlEvents:UIControlEventTouchUpInside];
-    [circles addObject:custom];
-    for (NSUInteger i = 0; i < circles.count; i += 6) {
-        NSUInteger count = MIN((NSUInteger)6, circles.count - i);
-        UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:[circles subarrayWithRange:NSMakeRange(i, count)]];
-        row.axis = UILayoutConstraintAxisHorizontal;
-        row.distribution = UIStackViewDistributionEqualSpacing;
-        [circleRows addObject:row];
-    }
-    [_stack addArrangedSubview:[self cardWithSubviews:circleRows]];
+    // Show each preset once. System Default restores the unthemed appearance
+    // without deleting saved colors, wallpaper, or day/night presets.
+    BOOL usesSystem = !themeEnabled && ![appearancePref isEqualToString:@"light"] &&
+                      ![appearancePref isEqualToString:@"dark"];
+    UIButton *systemDefault = [self rowButton:SPKL(@"LANGUAGE_SYSTEM_DEFAULT")
+                                        icon:(usesSystem ? @"checkmark" : @"iphone")
+                                      action:@selector(systemDefaultTapped)];
+    if (usesSystem)
+        systemDefault.accessibilityTraits |= UIAccessibilityTraitSelected;
+    UIButton *custom = [self rowButton:SPKL(@"URSTA_THEME_PRESET_CUSTOM")
+                                  icon:@"eyedropper" action:@selector(customTapped)];
+    [_stack addArrangedSubview:[self cardWithSubviews:@[ systemDefault, custom ]]];
 
     // Preset cards, horizontal.
     UIScrollView *cardsScroll = [UIScrollView new];
@@ -241,11 +219,14 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
         [cards.bottomAnchor constraintEqualToAnchor:cardsScroll.contentLayoutGuide.bottomAnchor],
         [cards.heightAnchor constraintEqualToAnchor:cardsScroll.frameLayoutGuide.heightAnchor],
     ]];
-    UIButton *saveCard = [self presetCardTitle:SPKL(@"URSTA_THEME_SAVE_CURRENT") info:selected identifier:@"__save"];
-    [cards addArrangedSubview:saveCard];
+    if (themeEnabled) {
+        UIButton *save = [self rowButton:SPKL(@"URSTA_THEME_SAVE_CURRENT")
+                                    icon:@"bookmark" action:@selector(saveCurrentPreset)];
+        [_stack addArrangedSubview:save];
+    }
     for (NSDictionary *info in UrstaThemePresetInfos()) {
         if ([info[@"identifier"] isEqualToString:@"custom"])
-            continue; // custom is the + circle / designer rows, not a duplicate card
+            continue; // custom has its own designer row
         [cards addArrangedSubview:[self presetCardTitle:info[@"title"] info:info identifier:info[@"identifier"]]];
     }
     [_stack addArrangedSubview:[self headerLabel:SPKL(@"URSTA_THEME_PRESETS_CARDS")]];
@@ -281,7 +262,10 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     label.textColor = UIColor.whiteColor;
     label.adjustsFontSizeToFitWidth = YES;
     [card addSubview:label];
-    if ([identifier isEqualToString:UrstaThemeSelectedPresetID()]) {
+    card.accessibilityLabel = title;
+    if ([SPKUtils getBoolPref:kUrstaThemeEnabledKey] &&
+        [identifier isEqualToString:UrstaThemeSelectedPresetID()]) {
+        card.accessibilityTraits |= UIAccessibilityTraitSelected;
         card.layer.borderWidth = 3;
         card.layer.borderColor = UIColor.whiteColor.CGColor;
     }
@@ -301,19 +285,21 @@ static NSDictionary *SPKUrstaThemeSelectedInfo(void) {
     if (sender.on)
         SPKPreferenceSetObject(@YES, kUrstaThemeGradientKey);
     SPKUrstaThemeNotify();
-}
-
-- (void)circleTapped:(UIButton *)sender {
-    UrstaThemeSelectPreset(sender.accessibilityIdentifier);
     [self rebuild];
 }
 
+- (void)systemDefaultTapped {
+    SPKPreferenceSetObject(@"system", @"ursta_theme_appearance");
+    SPKPreferenceSetObject(@NO, kUrstaThemeEnabledKey);
+    SPKUrstaThemeNotify();
+    [self rebuild];
+}
+
+- (void)saveCurrentPreset {
+    SPKPreferenceSetObject(UrstaThemeSelectedPresetID(), @"ursta_theme_day_preset");
+}
+
 - (void)cardTapped:(UIButton *)sender {
-    if ([sender.accessibilityIdentifier isEqualToString:@"__save"]) {
-        // Save the current selection as the day preset snapshot.
-        SPKPreferenceSetObject(UrstaThemeSelectedPresetID(), @"ursta_theme_day_preset");
-        return;
-    }
     UrstaThemeSelectPreset(sender.accessibilityIdentifier);
     [self rebuild];
 }
