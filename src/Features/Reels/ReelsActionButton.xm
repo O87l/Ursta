@@ -12,20 +12,11 @@
 #import "../../Utils.h"
 #import "../../App/SPKPerfMeter.h"
 
-// ابو العبد (2026-12-15): ONE Ursta button on the reels rail — a glass
-// circle with the cuneiform clipboard mark, directly ABOVE the native
-// Like button; tapping it opens ابو العبد's grouped menu (expand /
-// cover / play audio / hide similar / reels settings | copy caption /
-// media link / media | download & share / to photos / audio) -- only
-// added-value items, nothing already on the rail repeated. The gold
-// top toolbar and the separate
-// PiP rail button are gone; nothing else Ursta-injected sits on reels
-// except the repost icon repair in HideRepostButton.xm.
+// One Ursta button above the native Like control. Its transparent rail
+// styling is independent of the appearance of the action menu it opens.
 
 static NSInteger const kSPKReelsActionButtonTag = 921342;
 static const void *kSPKReelsActionButtonAssocKey = &kSPKReelsActionButtonAssocKey;
-static const void *kSPKReelsActionButtonMenuSignatureKey = &kSPKReelsActionButtonMenuSignatureKey;
-static const void *kSPKReelsActionButtonOwnerKey = &kSPKReelsActionButtonOwnerKey;
 // Capture-at-configure (RyukGram analysis 2026-12-16): media stashed on the
 // cell + its UFI when IG configures them, so tap-time resolution never has
 // to walk a hierarchy that may already be mid-reuse («الوسائط غير موجودة»).
@@ -33,20 +24,9 @@ static const void *kSPKReelsCapturedMediaKey = &kSPKReelsCapturedMediaKey;
 static CGFloat const kSPKReelsActionButtonSize = 44.0;
 static CGFloat const kSPKReelsActionButtonGapAboveLike = 16.0;
 
-@interface SPKReelsWeakViewReference : NSObject
-@property (nonatomic, weak) UIView *view;
-@end
-
-@implementation SPKReelsWeakViewReference
-@end
-
 // Defined in HideRepostButton.xm: keeps the native repost icon visible or
 // injects our own when IG never created it (count-without-icon defect).
 extern "C" void SPKUrstaEnsureReelsRepostRail(UIView *ufi);
-// Defined in UrstaPictureInPicture.xm: PiP is a menu item here, not a
-// second rail button.
-extern "C" BOOL SPKUrstaPiPEnabledForReelsMenu(void);
-extern "C" void SPKUrstaTogglePiPFromReelsUFI(UIView *ufi);
 
 
 // MARK: - View hierarchy helpers
@@ -363,9 +343,11 @@ static id SPKReelsMediaProvider(UIView *sourceView) {
         if (captured)
             return captured;
     }
-    id captured = objc_getAssociatedObject(sourceView, kSPKReelsCapturedMediaKey);
-    if (captured)
-        return captured;
+    if (!capturedCell) {
+        id captured = objc_getAssociatedObject(sourceView, kSPKReelsCapturedMediaKey);
+        if (captured)
+            return captured;
+    }
 
     // --- FALLBACK: globally-centered cell via IGUnifiedVideoCollectionView ---
     UICollectionView *pagingView = SPKReelsFindPagingCollectionView(sourceView);
@@ -535,6 +517,19 @@ static SPKActionButtonContext *SPKReelsActionContext(UIView *verticalUFIView) {
     return context;
 }
 
+// Hold the resolved reel through any asynchronous prompt in the shared
+// download flow so a reused rail cannot change the target after selection.
+static void SPKReelsExecuteMenuAction(UIView *ufi, NSString *identifier) {
+    if (!ufi.window)
+        return;
+    SPKActionButtonContext *context = SPKReelsActionContext(ufi);
+    if (![identifier isEqualToString:kSPKActionOpenTopicSettings]) {
+        context.mediaOverride = SPKReelsMediaProvider(ufi);
+        context.currentIndexOverride = SPKReelsCurrentIndexForContext(ufi);
+    }
+    SPKExecuteActionIdentifier(identifier, context, NO);
+}
+
 // MARK: - Like-button anchor
 
 static UIView *SPKReelsUnwrapLazy(id candidate) {
@@ -642,10 +637,7 @@ static void SPKReelsApplyMenu(UIButton *button, UIView *ufi) {
                                        image:SPKActionButtonMenuIconForIdentifier(identifier, 22.0)
                                   identifier:nil
                                      handler:^(__unused UIAction *menuAction) {
-                                         UIView *strongUFI = weakUFI;
-                                         if (strongUFI)
-                                             SPKExecuteActionIdentifier(
-                                                 identifier, SPKReelsActionContext(strongUFI), NO);
+                                         SPKReelsExecuteMenuAction(weakUFI, identifier);
                                      }];
         };
 
@@ -700,7 +692,7 @@ static void SPKReelsApplyMenu(UIButton *button, UIView *ufi) {
                                       action(@"URSTA_REELS_TOOLBAR_DOWNLOAD_SHARE",
                                              kSPKActionDownloadShare),
                                       action(@"URSTA_REELS_TOOLBAR_DOWNLOAD_PHOTOS",
-                                             kSPKActionDownloadGallery),
+                                             kSPKActionDownloadLibrary),
                                       action(@"URSTA_REELS_TOOLBAR_DOWNLOAD_AUDIO",
                                              kSPKActionDownloadAudio),
                                   ]];
@@ -741,11 +733,7 @@ static void SPKReelsPresentFallbackSheet(UIButton *button, UIView *ufi) {
         [sheet addAction:[UIAlertAction actionWithTitle:SPKL(titleKey)
                                                   style:UIAlertActionStyleDefault
                                                 handler:^(__unused UIAlertAction *a) {
-                                                    UIView *strongUFI = weakUFI;
-                                                    if (strongUFI)
-                                                        SPKExecuteActionIdentifier(
-                                                            identifier,
-                                                            SPKReelsActionContext(strongUFI), NO);
+                                                    SPKReelsExecuteMenuAction(weakUFI, identifier);
                                                 }]];
     };
     add(@"URSTA_REELS_TOOLBAR_EXPAND", kSPKActionExpand);
@@ -764,7 +752,7 @@ static void SPKReelsPresentFallbackSheet(UIButton *button, UIView *ufi) {
     add(@"URSTA_REELS_TOOLBAR_COPY_MEDIA_LINK", kSPKActionCopyDownloadLink);
     add(@"URSTA_REELS_TOOLBAR_COPY_MEDIA", kSPKActionCopyMedia);
     add(@"URSTA_REELS_TOOLBAR_DOWNLOAD_SHARE", kSPKActionDownloadShare);
-    add(@"URSTA_REELS_TOOLBAR_DOWNLOAD_PHOTOS", kSPKActionDownloadGallery);
+    add(@"URSTA_REELS_TOOLBAR_DOWNLOAD_PHOTOS", kSPKActionDownloadLibrary);
     add(@"URSTA_REELS_TOOLBAR_DOWNLOAD_AUDIO", kSPKActionDownloadAudio);
     [sheet addAction:[UIAlertAction actionWithTitle:SPKL(@"ALERT_ACTION_CANCEL")
                                               style:UIAlertActionStyleCancel
@@ -837,32 +825,33 @@ static void SPKReelsEnsureTapFallback(UIButton *button, UIView *ufi) {
 // MARK: - Installer
 
 static UIButton *SPKReelsExistingActionButton(UIView *ufi) {
-    UIButton *button = objc_getAssociatedObject(ufi, kSPKReelsActionButtonAssocKey);
-    if ([button isKindOfClass:[UIButton class]])
-        return button;
-    // Same-process leftover from an older build, found by tag in the rail.
-    UIView *tagged = [ufi viewWithTag:kSPKReelsActionButtonTag];
-    return [tagged isKindOfClass:[UIButton class]] ? (UIButton *)tagged : nil;
+    return objc_getAssociatedObject(ufi, kSPKReelsActionButtonAssocKey);
 }
 
 static void SPKRemoveReelsActionButton(UIView *ufi) {
-    UIButton *button = SPKReelsExistingActionButton(ufi);
-    // Cell reuse can hand the button to the next reel's UFI before the
-    // old UFI's window-loss fires; only the owning UFI may remove it.
-    SPKReelsWeakViewReference *ownerReference =
-        objc_getAssociatedObject(button, kSPKReelsActionButtonOwnerKey);
-    UIView *owner = [ownerReference isKindOfClass:[SPKReelsWeakViewReference class]]
-        ? ownerReference.view : nil;
-    if (!owner || owner == ufi)
-        [button removeFromSuperview];
+    [SPKReelsExistingActionButton(ufi) removeFromSuperview];
     objc_setAssociatedObject(ufi, kSPKReelsActionButtonAssocKey, nil,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static UIImage *SPKReelsRailIcon(void) {
+    static UIImage *image;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        image = [SPKAssetUtils resolvedImageNamed:@"slider"
+                              fallbackSystemName:@"slider.horizontal.3"
+                                       pointSize:24.0
+                                          weight:UIImageSymbolWeightMedium
+                                          source:SPKResolvedImageSourceInstagramIcon
+                                   renderingMode:UIImageRenderingModeAlwaysTemplate];
+    });
+    return image;
 }
 
 void SPKInstallReelsActionButton(UIView *ufi) {
     if (!ufi)
         return;
-    if (![SPKUtils getBoolPref:@"reels_action_btn"]) {
+    if (!ufi.window || ![SPKUtils getBoolPref:@"reels_action_btn"]) {
         SPKRemoveReelsActionButton(ufi);
         return;
     }
@@ -888,20 +877,22 @@ void SPKInstallReelsActionButton(UIView *ufi) {
     // cannot collapse or relocate the button; re-anchored to Like's
     // frame on every layout pass.
     UIView *host = ufi;
-    for (NSInteger depth = 0; depth < 12; depth++) {
+    BOOL reachable = NO;
+    for (NSInteger depth = 0; depth < 30; depth++) {
         // Host must contain the frame AND every ancestor above it must
         // contain the button centre, otherwise hit testing stops at
         // that ancestor and the visible button is dead to taps (the
         // 2.7.5 «ما يشتغل» defect: climbing stopped at the collection
         // view / first containing ancestor without checking above it).
-        BOOL contained = CGRectContainsRect(host.bounds, frame);
+        BOOL contained = host.userInteractionEnabled && CGRectContainsRect(host.bounds, frame);
         if (contained) {
             CGPoint centerInHost = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
             for (UIView *ancestor = host.superview; ancestor;
                  ancestor = ancestor.superview) {
                 CGPoint centerInAncestor = [host convertPoint:centerInHost
                                                        toView:ancestor];
-                if (!CGRectContainsPoint(ancestor.bounds, centerInAncestor)) {
+                if (!ancestor.userInteractionEnabled || ancestor.hidden || ancestor.alpha < 0.01 ||
+                    !CGRectContainsPoint(ancestor.bounds, centerInAncestor)) {
                     contained = NO;
                     break;
                 }
@@ -909,8 +900,10 @@ void SPKInstallReelsActionButton(UIView *ufi) {
                     break;
             }
         }
-        if (contained)
+        if (contained) {
+            reachable = YES;
             break;
+        }
         UIView *parent = host.superview;
         if (!parent || [parent isKindOfClass:[UIWindow class]])
             break;
@@ -918,20 +911,27 @@ void SPKInstallReelsActionButton(UIView *ufi) {
         host = parent;
     }
 
+    if (!reachable) {
+        SPKRemoveReelsActionButton(ufi);
+        return;
+    }
+
     UIButton *button = SPKReelsExistingActionButton(ufi);
     if (!button) {
-        button = SPKActionButtonWithTag(host, kSPKReelsActionButtonTag);
+        // An ancestor can host multiple rails during paging. Never borrow a
+        // different rail's button or replace the capture used by its menu.
+        button = SPKCreateActionButton(kSPKReelsActionButtonTag);
         objc_setAssociatedObject(ufi, kSPKReelsActionButtonAssocKey, button,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SPKSetActionButtonContext(button, SPKReelsActionContext(ufi));
+        SPKApplyButtonStyle(button, SPKActionButtonSourceReels);
+        SPKChromeButton *chromeButton = (SPKChromeButton *)button;
+        chromeButton.iconView.image = SPKReelsRailIcon();
+        chromeButton.iconView.contentMode = UIViewContentModeCenter;
+        button.accessibilityLabel = SPKL(@"REELS_ACTION_BUTTON_REELS_ACTION_BUTTON_TITLE");
+        SPKReelsApplyMenu(button, ufi);
+        SPKReelsEnsureTapFallback(button, ufi);
     }
-    SPKReelsWeakViewReference *ownerReference =
-        objc_getAssociatedObject(button, kSPKReelsActionButtonOwnerKey);
-    if (![ownerReference isKindOfClass:[SPKReelsWeakViewReference class]]) {
-        ownerReference = [SPKReelsWeakViewReference new];
-        objc_setAssociatedObject(button, kSPKReelsActionButtonOwnerKey, ownerReference,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    ownerReference.view = ufi;
     if (button.superview != host) {
         [button removeFromSuperview];
         [host addSubview:button];
@@ -939,44 +939,10 @@ void SPKInstallReelsActionButton(UIView *ufi) {
     button.translatesAutoresizingMaskIntoConstraints = YES;
     if (!CGRectEqualToRect(button.frame, frame))
         button.frame = frame;
-    button.hidden = NO;
-    button.alpha = 1.0;
-    button.enabled = YES;
-    button.userInteractionEnabled = YES;
-    SPKActionButtonContext *buttonContext = SPKActionButtonContextFromButton(button);
-    if (buttonContext.source != SPKActionButtonSourceReels || buttonContext.view != ufi)
-        SPKSetActionButtonContext(button, SPKReelsActionContext(ufi));
-    SPKReelsEnsureTapFallback(button, ufi);
+    button.hidden = ufi.hidden;
     button.layer.zPosition = 1000.0;
     if (host.subviews.lastObject != button)
         [host bringSubviewToFront:button];
-
-    // Menu rebuilt only when the reel (or PiP pref) changes; layout
-    // passes during scroll stay a frame compare.
-    id media = SPKReelsMediaProvider(ufi);
-    // UFI pointer included: on cell reuse the same media can return
-    // with a new UFI, and the menu handlers capture the UFI weakly --
-    // a signature without it kept a menu whose actions were dead.
-    NSString *signature = [NSString stringWithFormat:@"%p:%p:%ld:%d", ufi, media,
-                                                     (long)SPKReelsCurrentIndexForContext(ufi),
-                                                     SPKUrstaPiPEnabledForReelsMenu() ? 1 : 0];
-    if (!button.menu || !button.showsMenuAsPrimaryAction ||
-        ![signature isEqualToString:objc_getAssociatedObject(button,
-                                                             kSPKReelsActionButtonMenuSignatureKey)]) {
-        SPKReelsApplyMenu(button, ufi);
-        objc_setAssociatedObject(button, kSPKReelsActionButtonMenuSignatureKey, signature,
-                                 OBJC_ASSOCIATION_COPY_NONATOMIC);
-    }
-    SPKApplyGlassButtonStyleWithIcon(button, [SPKAssetUtils reelsOptionsIcon]);
-    button.backgroundColor = UIColor.clearColor;
-    button.layer.borderWidth = 0.0;
-    button.layer.shadowOpacity = 0.0;
-    if ([button isKindOfClass:[SPKChromeButton class]]) {
-        SPKChromeButton *chromeButton = (SPKChromeButton *)button;
-        chromeButton.bubbleColor = UIColor.clearColor;
-        chromeButton.bubbleEffect = nil;
-        chromeButton.iconView.layer.shadowOpacity = 0.0;
-    }
 }
 
 %group SPKReelsActionButtonHooks
@@ -989,8 +955,10 @@ void SPKInstallReelsActionButton(UIView *ufi) {
           interactionCountProvider:(id)provider {
     %orig;
     UIView *ufi = (UIView *)self;
+    SPKReelsClearCapturedMedia(ufi);
     UICollectionViewCell *cell = SPKReelsOwnEnclosingCell(ufi);
     if (cell) {
+        SPKReelsClearCapturedMedia(cell);
         SPKReelsCaptureMediaForCell(cell);
     } else {
         id media = SPKReelsMediaFromObjectGraph(ufi, 2);
@@ -1015,6 +983,7 @@ void SPKInstallReelsActionButton(UIView *ufi) {
         SPKInstallReelsActionButton(ufi);
         SPKUrstaEnsureReelsRepostRail(ufi);
     } else {
+        SPKReelsClearCapturedMedia(ufi);
         // The button may be hosted in an ancestor (above-Like frame
         // outside the rail's bounds); don't leave it behind on reuse.
         SPKRemoveReelsActionButton(ufi);
@@ -1092,6 +1061,7 @@ void SPKInstallReelsActionButton(UIView *ufi) {
         return;
     UIView *ufi = (UIView *)self;
     if (!ufi.window) {
+        SPKReelsClearCapturedMedia(ufi);
         SPKRemoveReelsActionButton(ufi);
         return;
     }
