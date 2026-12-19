@@ -85,6 +85,7 @@ typedef BOOL (^SPKActionButtonVisibilityResolver)(id context, NSString *identifi
 #ifdef __cplusplus
 extern "C" {
 #endif
+UIButton *SPKCreateActionButton(NSInteger tag);
 UIButton *SPKActionButtonWithTag(UIView *container, NSInteger tag);
 void SPKApplyButtonStyle(UIButton *button, SPKActionButtonSource source);
 // Glass circle + white cuneiform clipboard Ursta mark (ابو العبد: one mark everywhere).

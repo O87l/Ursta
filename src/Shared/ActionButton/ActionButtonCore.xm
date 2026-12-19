@@ -3622,6 +3622,16 @@ static BOOL SPKActionButtonLegacyDiagnosticsEnabled(SPKActionButtonSource source
     return source == SPKActionButtonSourceFeed && SYSTEM_VERSION_LESS_THAN(@"26.0");
 }
 
+UIButton *SPKCreateActionButton(NSInteger tag) {
+    SPKActionMenuButton *button = [[SPKActionMenuButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:44.0];
+    button.tag = tag;
+    button.adjustsImageWhenHighlighted = YES;
+    button.showsMenuAsPrimaryAction = NO;
+    button.clipsToBounds = NO;
+    button.translatesAutoresizingMaskIntoConstraints = YES;
+    return button;
+}
+
 UIButton *SPKActionButtonWithTag(UIView *container, NSInteger tag) {
     UIView *existing = [container viewWithTag:tag];
     if ([existing isKindOfClass:[UIButton class]]) {
@@ -3629,12 +3639,7 @@ UIButton *SPKActionButtonWithTag(UIView *container, NSInteger tag) {
     }
     [existing removeFromSuperview];
 
-    SPKActionMenuButton *button = [[SPKActionMenuButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:44.0];
-    button.tag = tag;
-    button.adjustsImageWhenHighlighted = YES;
-    button.showsMenuAsPrimaryAction = NO;
-    button.clipsToBounds = NO;
-    button.translatesAutoresizingMaskIntoConstraints = YES;
+    UIButton *button = SPKCreateActionButton(tag);
     [container addSubview:button];
     if (SYSTEM_VERSION_LESS_THAN(@"26.0")) {
         SPKLog(@"ActionButton", @"Created action button tag=%ld class=%@ container=%@ iOS=%@",
