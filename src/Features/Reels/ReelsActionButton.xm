@@ -207,6 +207,263 @@ static id SPKReelsMediaFromCell(UICollectionViewCell *cell) {
     return SPKReelsPlayerURLFromLayer(cell.layer, 12);
 }
 
+// MARK: - GQL fragment harvest (IG 458 root cause)
+//
+// IG 458 binary check (2026-12-20, ObjC metadata): the reels cells hold
+// NO IGMedia. IGSundialViewerVideoCell has `videoAccess` + `mediaInfo`,
+// PhotoCell `_media` is GQLModel<...MediaFragment>, CarouselCell has
+// `_mediaAccess`/`_mediaInfo`/`_items`, and the UFI has `viewModel` +
+// `mediaMap` -- all GraphQL fragment models. That is why every menu
+// action toasted «الوسائط غير متوفرة»: no IGMedia-typed ivar exists to
+// find. The fragment graph does carry the CDN URLs (video/image
+// versions), so harvest them directly and hand the action engine its
+// sparkle*URL dictionary contract (photo + video + pk + caption).
+
+static id SPKReelsNamedIvarValue(id object, NSString *name) {
+    if (!object)
+        return nil;
+    for (Class cls = [object class]; cls && cls != [NSObject class];
+         cls = class_getSuperclass(cls)) {
+        Ivar ivar = class_getInstanceVariable(cls, name.UTF8String);
+        if (!ivar)
+            continue;
+        // Swift stored properties/existentials have no '@' type encoding;
+        // the first word is the object (or nil). Only ever called with
+        // names verified object-typed in the IG 458 metadata.
+        @try {
+            id value = object_getIvar(object, ivar);
+            if (value && [value isKindOfClass:[NSObject class]])
+                return value;
+        } @catch (__unused NSException *exception) {
+        }
+        return nil;
+    }
+    return nil;
+}
+
+static BOOL SPKReelsIsVideoURLString(NSString *s) {
+    return [s containsString:@"/v/t50."] || [s containsString:@".mp4"];
+}
+static BOOL SPKReelsIsPhotoURLString(NSString *s) {
+    return [s containsString:@"/v/t51."] || [s containsString:@".jpg"] ||
+           [s containsString:@".jpeg"] || [s containsString:@".webp"];
+}
+
+static void SPKReelsHarvestValue(id value, NSInteger depth,
+                                 NSMutableDictionary *found,
+                                 NSMutableSet *visited, NSInteger *budget);
+
+static void SPKReelsHarvestURLString(NSString *s, NSNumber *width,
+                                     NSMutableDictionary *found) {
+    if (![s hasPrefix:@"http"])
+        return;
+    BOOL video = SPKReelsIsVideoURLString(s);
+    if (!video && !SPKReelsIsPhotoURLString(s))
+        return;
+    NSString *key = video ? @"sparkleVideoURL" : @"sparklePhotoURL";
+    NSString *widthKey = video ? @"_videoWidth" : @"_photoWidth";
+    NSInteger w = width.integerValue;
+    // Prefer the widest variant; without widths keep the first seen
+    // (version lists are usually best-first).
+    if (!found[key] || w > [found[widthKey] integerValue]) {
+        found[key] = s;
+        found[widthKey] = @(MAX(w, [found[widthKey] integerValue]));
+    }
+}
+
+static BOOL SPKReelsHarvestSkipsClass(Class cls) {
+    const char *name = class_getName(cls);
+    return strstr(name, "Session") || strstr(name, "Network") ||
+           strstr(name, "Delegate") || strstr(name, "Manager") ||
+           strstr(name, "Logger") || strstr(name, "Analytics") ||
+           strstr(name, "MobileConfig") || strstr(name, "Announcer");
+}
+
+static void SPKReelsHarvestObject(id object, NSInteger depth,
+                                  NSMutableDictionary *found,
+                                  NSMutableSet *visited, NSInteger *budget) {
+    if (!object || depth < 0 || *budget <= 0)
+        return;
+    if ([object isKindOfClass:[UIView class]] ||
+        [object isKindOfClass:[UIViewController class]] ||
+        SPKReelsHarvestSkipsClass([object class]))
+        return;
+    NSValue *ptr = [NSValue valueWithPointer:(__bridge void *)object];
+    if ([visited containsObject:ptr])
+        return;
+    [visited addObject:ptr];
+    (*budget)--;
+
+    // Named accessors first: fragment models expose fields as methods.
+    for (NSString *name in @[ @"videoVersions", @"video_versions",
+                              @"imageVersions", @"image_versions2",
+                              @"allVideoURLs", @"caption", @"pk" ]) {
+        id value = SPKObjectForSelector(object, name);
+        if (!value)
+            continue;
+        if ([name isEqualToString:@"pk"] &&
+            ([value isKindOfClass:[NSString class]] ||
+             [value isKindOfClass:[NSNumber class]]) &&
+            !found[@"sourceMediaPK"]) {
+            found[@"sourceMediaPK"] = [value description];
+        } else if ([name isEqualToString:@"caption"]) {
+            SPKReelsHarvestValue(value, depth - 1, found, visited, budget);
+            if ([value isKindOfClass:[NSString class]] &&
+                [(NSString *)value length] > 0 && !found[@"caption"])
+                found[@"caption"] = value;
+        } else {
+            SPKReelsHarvestValue(value, depth - 1, found, visited, budget);
+        }
+    }
+
+    // Ivars whose names look media-bearing (fragment field storage).
+    for (Class cls = [object class]; cls && cls != [NSObject class];
+         cls = class_getSuperclass(cls)) {
+        unsigned int count = 0;
+        Ivar *ivars = class_copyIvarList(cls, &count);
+        for (unsigned int i = 0; i < count && *budget > 0; i++) {
+            const char *type = ivar_getTypeEncoding(ivars[i]);
+            if (!type || type[0] != '@')
+                continue;
+            NSString *name = @(ivar_getName(ivars[i]) ?: "");
+            NSString *lower = name.lowercaseString;
+            if (![lower containsString:@"media"] &&
+                ![lower containsString:@"video"] &&
+                ![lower containsString:@"photo"] &&
+                ![lower containsString:@"image"] &&
+                ![lower containsString:@"url"] &&
+                ![lower containsString:@"version"] &&
+                ![lower containsString:@"caption"] &&
+                ![lower containsString:@"item"] &&
+                ![lower containsString:@"access"] &&
+                ![lower containsString:@"info"] &&
+                ![lower containsString:@"model"] &&
+                ![lower containsString:@"fragment"] &&
+                ![lower containsString:@"field"] &&
+                ![lower containsString:@"storage"] &&
+                ![lower containsString:@"data"])
+                continue;
+            id value = SPKReelsIvarValue(object, ivars[i]);
+            if (value)
+                SPKReelsHarvestValue(value, depth - 1, found, visited, budget);
+        }
+        if (ivars)
+            free(ivars);
+    }
+}
+
+static void SPKReelsHarvestValue(id value, NSInteger depth,
+                                 NSMutableDictionary *found,
+                                 NSMutableSet *visited, NSInteger *budget) {
+    if (!value || depth < 0 || *budget <= 0)
+        return;
+    if ([value isKindOfClass:[NSURL class]]) {
+        SPKReelsHarvestURLString([(NSURL *)value absoluteString], nil, found);
+        return;
+    }
+    if ([value isKindOfClass:[NSString class]]) {
+        SPKReelsHarvestURLString((NSString *)value, nil, found);
+        return;
+    }
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *dict = (NSDictionary *)value;
+        id url = dict[@"url"] ?: dict[@"urlString"];
+        if ([url isKindOfClass:[NSString class]])
+            SPKReelsHarvestURLString(url, dict[@"width"], found);
+        else if ([url isKindOfClass:[NSURL class]])
+            SPKReelsHarvestURLString([(NSURL *)url absoluteString],
+                                     dict[@"width"], found);
+        id captionText = dict[@"text"];
+        if ([captionText isKindOfClass:[NSString class]] &&
+            [(NSString *)captionText length] > 0 && !found[@"caption"] &&
+            (dict[@"caption"] || dict[@"created_at"]))
+            found[@"caption"] = captionText;
+        for (id key in dict) {
+            if (*budget <= 0)
+                break;
+            (*budget)--;
+            SPKReelsHarvestValue(dict[key], depth - 1, found, visited, budget);
+        }
+        return;
+    }
+    if ([value isKindOfClass:[NSArray class]] ||
+        [value isKindOfClass:[NSSet class]]) {
+        for (id item in (id<NSFastEnumeration>)value) {
+            if (*budget <= 0)
+                break;
+            (*budget)--;
+            SPKReelsHarvestValue(item, depth - 1, found, visited, budget);
+        }
+        return;
+    }
+    SPKReelsHarvestObject(value, depth, found, visited, budget);
+}
+
+/// Harvest a sparkle*URL dictionary from the verified IG 458 fragment
+/// holders on a cell and/or the UFI. Nil when no CDN URL is present.
+static NSDictionary *SPKReelsHarvestedMedia(id cell, UIView *ufi) {
+    NSMutableDictionary *found = [NSMutableDictionary dictionary];
+    NSMutableSet *visited = [NSMutableSet set];
+    NSInteger budget = 4000;
+    NSArray<NSString *> *cellNames = @[ @"videoAccess", @"mediaInfo",
+                                        @"_media", @"_mediaAccess",
+                                        @"_mediaInfo", @"_items" ];
+    for (NSString *name in cellNames) {
+        id root = SPKReelsNamedIvarValue(cell, name);
+        if (root)
+            SPKReelsHarvestValue(root, 6, found, visited, &budget);
+    }
+    for (NSString *name in @[ @"viewModel", @"mediaMap", @"config" ]) {
+        id root = SPKReelsNamedIvarValue(ufi, name);
+        if (root)
+            SPKReelsHarvestValue(root, 6, found, visited, &budget);
+    }
+    if (!found[@"sparkleVideoURL"] && !found[@"sparklePhotoURL"])
+        return nil;
+    found[@"sparkleIsVideo"] = @(found[@"sparkleVideoURL"] != nil);
+    [found removeObjectForKey:@"_videoWidth"];
+    [found removeObjectForKey:@"_photoWidth"];
+    return found;
+}
+
+/// Window-wide playing-video fallback: the AVPlayerLayer actually on
+/// screen (prefer rate != 0, then closest to window centre). Covers
+/// layouts where the player view is not inside the cell layer tree.
+static NSURL *SPKReelsPlayingVideoURL(UIView *sourceView) {
+    UIWindow *window = sourceView.window;
+    if (!window)
+        return nil;
+    NSURL *best = nil;
+    CGFloat bestScore = -1.0;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:window];
+    NSUInteger visited = 0;
+    while (queue.count > 0 && visited < 8000) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        visited++;
+        if ([view.layer isKindOfClass:[AVPlayerLayer class]] &&
+            !view.hidden && view.alpha > 0.05) {
+            AVPlayerLayer *playerLayer = (AVPlayerLayer *)view.layer;
+            AVAsset *asset = playerLayer.player.currentItem.asset;
+            if ([asset isKindOfClass:[AVURLAsset class]]) {
+                CGRect frame = [view convertRect:view.bounds toView:window];
+                CGFloat area = CGRectGetWidth(frame) * CGRectGetHeight(frame);
+                CGFloat centerDistance =
+                    ABS(CGRectGetMidY(frame) - CGRectGetMidY(window.bounds));
+                CGFloat score = area / (1.0 + centerDistance);
+                if (playerLayer.player.rate != 0.0f)
+                    score *= 4.0;
+                if (area > 10000.0 && score > bestScore) {
+                    bestScore = score;
+                    best = ((AVURLAsset *)asset).URL;
+                }
+            }
+        }
+        [queue addObjectsFromArray:view.subviews];
+    }
+    return best;
+}
+
 // MARK: - Carousel helpers
 
 static NSArray *SPKReelsCarouselChildren(id parentMedia) {
@@ -295,7 +552,9 @@ static UICollectionViewCell *SPKReelsOwnEnclosingCell(UIView *view) {
 static void SPKReelsCaptureMediaForCell(UICollectionViewCell *cell) {
     if (!cell)
         return;
-    id media = SPKReelsMediaFromCell(cell);
+    // Fragment harvest first (IG 458 has no IGMedia in the cell), then
+    // the legacy IGMedia/player paths.
+    id media = SPKReelsHarvestedMedia(cell, nil) ?: SPKReelsMediaFromCell(cell);
     if (!media)
         return;
     objc_setAssociatedObject(cell, kSPKReelsCapturedMediaKey, media,
@@ -332,6 +591,16 @@ static id SPKReelsMediaProvider(UIView *sourceView) {
     // its next configure callback, so its captured association is only a
     // fallback when the rail is detached from its original cell.
     UICollectionViewCell *capturedCell = SPKReelsOwnEnclosingCell(sourceView);
+    // IG 458 fragment harvest from the owning cell + this rail's
+    // viewModel/mediaMap: the only path that finds URLs there.
+    id harvested = SPKReelsHarvestedMedia(capturedCell, sourceView);
+    if (harvested) {
+        if (capturedCell)
+            objc_setAssociatedObject(capturedCell, kSPKReelsCapturedMediaKey,
+                                     harvested,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return harvested;
+    }
     if (capturedCell) {
         id media = SPKReelsMediaFromCell(capturedCell);
         if (media) {
@@ -374,19 +643,23 @@ static id SPKReelsMediaProvider(UIView *sourceView) {
     if (pagingView) {
         UICollectionViewCell *currentCell = SPKReelsCurrentCellFromPagingView(pagingView);
         if (currentCell) {
-            id media = SPKReelsMediaFromCell(currentCell);
+            id media = SPKReelsHarvestedMedia(currentCell, sourceView) ?:
+                       SPKReelsMediaFromCell(currentCell);
             if (media) {
                 return media;
             }
         }
     }
 
-    // Last resort: delegate chain
+    // Delegate chain, then the video actually playing on screen: a
+    // download must never toast unavailable while a reel is playing.
     id delegate = SPKObjectForSelector(sourceView, @"delegate");
     id media = SPKObjectForSelector(delegate, @"media");
     if (!media)
         media = SPKKVCObject(delegate, @"media");
-    return media;
+    if (media)
+        return media;
+    return SPKReelsPlayingVideoURL(sourceView);
 }
 
 static id SPKReelsBulkMediaProvider(UIView *sourceView) {
@@ -961,7 +1234,8 @@ void SPKInstallReelsActionButton(UIView *ufi) {
         SPKReelsClearCapturedMedia(cell);
         SPKReelsCaptureMediaForCell(cell);
     } else {
-        id media = SPKReelsMediaFromObjectGraph(ufi, 2);
+        id media = SPKReelsHarvestedMedia(nil, ufi) ?:
+                   SPKReelsMediaFromObjectGraph(ufi, 2);
         if (media)
             objc_setAssociatedObject(ufi, kSPKReelsCapturedMediaKey, media,
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);

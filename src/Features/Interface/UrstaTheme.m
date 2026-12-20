@@ -692,20 +692,21 @@ static UIColor *UrstaThemePaintColorForView(UIView *view) {
             return [UIColor colorWithWhite:0.0 alpha:0.28];
         return [UIColor clearColor];
     }
-    // A tall full-width backdrop painted one sampled color would cover
-    // the screen with a single flat layer. When a gradient container
-    // sits on it or an ancestor, clear it instead so the container's
-    // divided gradient shows; smaller surfaces sample the gradient at
-    // their own on-screen height, so top surfaces are dark and bottom
-    // surfaces vivid, like RyukGram.
+    // Large surfaces (cells, full-width backdrops, tall containers) go
+    // CLEAR so the gradient container behind them -- window backdrop,
+    // root, or scroll backgroundView, all refreshed on every apply --
+    // shows the true divided gradient. The old sampled solid color was
+    // frozen at the view's on-screen Y when painted: scrolling cells
+    // carried a color sampled at a previous position, and surfaces
+    // painted under a previous preset kept that preset until repainted,
+    // which read as color distortion («تشوه بلون») after changing the
+    // theme. Clear is preset- and position-independent, so neither can
+    // go stale. Only small surfaces (search/segmented tracks, chips,
+    // cards) keep a sampled solid, repainted on window entry.
     if (view && view.window &&
-        view.bounds.size.height >= 0.65 * view.window.bounds.size.height &&
-        view.bounds.size.width >= 0.85 * view.window.bounds.size.width) {
-        for (UIView *ancestor = view; ancestor && ![ancestor isKindOfClass:[UIWindow class]];
-             ancestor = ancestor.superview) {
-            if (UrstaThemeStateForView(ancestor, NO)[kUrstaThemeGradientContainer])
-                return [UIColor clearColor];
-        }
+        (view.bounds.size.width >= 0.85 * view.window.bounds.size.width ||
+         view.bounds.size.height >= 0.35 * view.window.bounds.size.height)) {
+        return [UIColor clearColor];
     }
     return UrstaThemeSampleGradientColor(UrstaThemeGradientColorsForView(view),
                                          UrstaThemeGradientTForView(view));
@@ -2178,6 +2179,13 @@ static void UrstaThemeApplyOnMainQueueBody(void) {
         if (!gradientOn) {
             UrstaThemeRemoveBarBackground(view);
             UrstaThemeRemoveCustomTabBarBackground(view);
+        }
+        // Painted surfaces outside any window (discarded/reused screens)
+        // cannot be repainted by the walk, so a preset change left them
+        // wearing the previous preset when they resurfaced. Restore
+        // their original now; window entry repaints them fresh.
+        if (!view.window && state[kUrstaThemePaintApplied]) {
+            UrstaThemeRemovePaint(view);
         }
         if (state[kUrstaThemeChatTint] &&
             (!chatOn ||
